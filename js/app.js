@@ -2,11 +2,11 @@
 (function () {
   const A = window.A, { $, $$, esc } = A;
   const UIKEY = 'assetland.ui';
-  A.ui = Object.assign({ tab: 'dash', period: 12, profitPeriod: 6, market: '전체', broker: '전체', sortBy: '평가 총액', sortDir: 'desc', year: String(new Date().getFullYear()), spark: 90 },
+  A.ui = Object.assign({ tab: 'dash', period: 12, profitPeriod: 6, market: '전체', broker: '전체', sortBy: '평가 총액', sortDir: 'desc', year: String(new Date().getFullYear()), spark: 90, sview: 'trade' },
     (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })());
   const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(A.ui)); } catch (e) {} };
 
-  const TABS = [['dash', '📊 대시보드'], ['stocks', '📈 주식내역'], ['savings', '🌱 예적금'], ['cash', '💰 입출금'], ['ins', '🏠 보험'], ['settings', '⚙️ 설정']];
+  const TABS = [['dash', '📊 대시보드'], ['check', '🎯 점검'], ['snaps', '📦 보유잔고'], ['stocks', '📈 거래·배당'], ['savings', '🌱 예적금'], ['cash', '💰 입출금'], ['ins', '🏠 보험'], ['settings', '⚙️ 설정']];
   let status = '', busy = false;
 
   /* ---------- 작은 UI 헬퍼 ---------- */
@@ -41,7 +41,7 @@
 
     // 현금 / 예적금
     const cash = A.balanceAt(t).per.slice().sort((a, b) => b.balanceK - a.balanceK).slice(0, 10);
-    const cashT = cash.length ? `<table class="t"><thead><tr><th>계좌</th><th>은행</th><th>통화</th><th class="r">잔액</th></tr></thead><tbody>${cash.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.bank)}</td><td>${esc(c.currency)}</td><td class="r">${c.currency === 'KRW' ? A.n0(c.balance) + '원' : A.curInfo(c.currency).symbol + A.n2(c.balance)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">입출금 탭에서 계좌를 추가하세요</div>';
+    const cashT = cash.length ? `<table class="t"><thead><tr><th>계좌</th><th>은행</th><th class="r">금리</th><th class="r">잔액</th></tr></thead><tbody>${cash.map((c) => `<tr><td>${esc(c.name)}${c.memo ? `<small>${esc(c.memo)}</small>` : ''}</td><td>${esc(c.bank)}</td><td class="r">${A.num(c.rate) ? A.num(c.rate).toFixed(1) + '%' : '<span class="mute">–</span>'}</td><td class="r">${c.currency === 'KRW' ? A.n0(c.balance) + '원' : A.curInfo(c.currency).symbol + A.n2(c.balance)}</td></tr>`).join('')}</tbody></table>${(() => { const all = A.balanceAt(t).per; const yr = all.reduce((x, c) => x + c.balanceK * A.num(c.rate) / 100, 0); const nr = all.filter((c) => c.balanceK > 0 && !A.num(c.rate)).length; return yr ? `<p class="note">세전 예상 이자 연 <b>${A.n0(yr)}원</b> (월 약 ${A.n0(yr / 12)}원) · 평균 ${((yr / (all.reduce((x, c) => x + c.balanceK, 0) || 1)) * 100).toFixed(2)}%${nr ? ` · 금리 미입력 ${nr}곳 제외` : ''}</p>` : ''; })()}` : '<div class="empty">입출금 탭에서 계좌를 추가하세요</div>';
     const sav = A.state.savings.filter((p) => p.start && p.start <= t && A.savingCalc(p).maturity > t)
       .map((p) => ({ p, c: A.savingCalc(p) })).sort((a, b) => (a.c.maturity < b.c.maturity ? -1 : 1)).slice(0, 10);
     const savT = sav.length ? `<table class="t"><thead><tr><th>구분</th><th>은행</th><th>만기일</th><th class="r">D-day</th><th class="r">이율</th><th class="r">만기해지금액</th></tr></thead><tbody>${sav.map(({ p, c }) => `<tr><td>${esc(p.type)}</td><td>${esc(p.bank)}</td><td>${c.maturity}</td><td class="r">D-${A.diffDays(c.maturity, t)}</td><td class="r">${A.num(p.rate).toFixed(2)}%</td><td class="r">${A.n0(c.afterK)}원</td></tr>`).join('')}</tbody></table>` : '<div class="empty">진행 중인 예적금이 없어요</div>';
@@ -60,10 +60,13 @@
     const secItems = Object.entries(bySector).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
     const totEval = hs.reduce((s, x) => s + x.evalK, 0), totCost = hs.reduce((s, x) => s + x.costK, 0), totProf = totEval - totCost;
     const real = A.realizedByYear();
+    const divs = A.dividendsByYear();
+    const RM = A.state.settings.realizedManual || {};
+    Object.keys(RM).forEach((y) => { if (RM[y] !== '' && RM[y] != null) real[y] = A.num(RM[y]); });
     const years = [...new Set([...Object.keys(real), String(new Date().getFullYear())])].sort().reverse();
     const sumBox = `<div class="sumbox"><div><small>총 보유 현황 (KRW)</small><b>${A.n0(totEval)}원</b></div>
       <div><small>총 보유 수익</small><b class="${A.cls(totProf)}">${sign(totProf, '국내')} (${totCost ? A.pct(totProf / totCost) : '0%'})</b></div>
-      <div><small>매도 실현 손익 ${selectUi('year', years.map((y) => [y, y + '년']), A.ui.year)}</small><b class="${A.cls(real[A.ui.year] || 0)}">${sign(real[A.ui.year] || 0, '국내')}</b></div></div>`;
+      <div><small>매도 실현 손익 ${selectUi('year', years.map((y) => [y, y + '년']), A.ui.year)}</small><b class="${A.cls(real[A.ui.year] || 0)}">${sign(real[A.ui.year] || 0, '국내')}</b></div></div><p class="note">총 보유 수익 = 지금 평가금액 − 산 금액 (아직 안 판 이익) · 매도 실현 손익 = 팔아서 확정된 손익</p>`;
     h += `<div class="grid2">${card('· 섹터별 주식 포트폴리오', '<div id="ch-donut"></div>')}${card('· 기간별 수익과 손실 : 자산 변화 추적', '<div id="ch-profit" class="chart"></div>' + sumBox,
       selectUi('profitPeriod', [[1, '1개월'], [3, '3개월'], [6, '6개월'], [12, '1년'], [0, '전체']], A.ui.profitPeriod))}</div>`;
 
@@ -108,31 +111,88 @@
 
   /* ---------- 입력 표 ---------- */
   const lastOf = (arr) => arr[0] || {};
+  /* ---------- 보유잔고 (월 1회 스냅샷) ---------- */
+  const snapsSorted = () => A.state.snaps.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+  const curSnap = () => { const ss = snapsSorted(); return ss.find((x) => x.id === A.ui.snapId) || ss[0] || null; };
+  function snapsView() {
+    const st = A.state, s = st.settings, sn = curSnap();
+    const hint = `<p class="note">증권사 앱의 <b>잔고 화면</b>을 보고 종목별 <b>보유수량·매입단가</b>만 입력하세요. 거래마다 입력할 필요 없이 <b>월 1회(또는 매매한 날)</b> 새 기록을 추가하면 자산 추이가 만들어져요. 현재가·환율은 자동으로 읽어옵니다. 잔고 기록이 있으면 대시보드의 보유 종목은 <b>가장 최근 기록</b> 기준이에요.</p>`;
+    if (!sn) return `${hint}<div class="bar-actions"><button class="btn" data-act="add" data-n="snaps">＋ 첫 잔고 기록 만들기</button></div>`;
+    const top = `<div class="filters"><div class="bar-actions" style="margin:0">${selectUi('snapId', snapsSorted().map((x) => [x.id, `${x.date} (${x.items.length}종목)`]), sn.id)}
+      <label>기록일 ${cell('snaps', sn.id, 'date', 'date', sn.date)}</label></div>
+      <div class="bar-actions" style="margin:0"><button class="btn" data-act="add" data-n="snaps">＋ 새 잔고 기록(오늘)</button><button class="btn ghost" data-act="del" data-n="snaps" data-id="${sn.id}">이 기록 삭제</button></div></div>`;
+    const rows = sn.items.map((r) => {
+      const q = A.priceOf(r.code) || {};
+      return `<tr data-n="snapitems" data-id="${r.id}">
+      <td>${cell('snapitems', r.id, 'broker', 'select', r.broker, { options: s.brokers })}</td>
+      <td>${cell('snapitems', r.id, 'name', 'text', r.name, { list: 'dl-names' })}</td>
+      <td>${cell('snapitems', r.id, 'code', 'text', r.code, { ph: 'AAPL / 005930' })}</td>
+      <td>${cell('snapitems', r.id, 'market', 'select', r.market, { options: s.markets.map((m) => m.market) })}</td>
+      <td>${cell('snapitems', r.id, 'sector', 'text', r.sector, { list: 'dl-sectors' })}</td>
+      <td>${cell('snapitems', r.id, 'qty', 'number', r.qty)}</td>
+      <td>${cell('snapitems', r.id, 'avg', 'number', r.avg)}</td>
+      <td>${cell('snapitems', r.id, 'fx', 'number', r.fx, { ph: '자동' })}</td>
+      <td>${r.code ? cell('prices', r.code, 'price', 'number', q.price ?? '', { ph: '자동' }) : '<span class="mute">–</span>'}</td>
+      <td class="comp r" data-ci="0"></td><td class="comp r" data-ci="1"></td><td class="comp r" data-ci="2"></td><td>${delBtn('snapitems', r.id)}</td></tr>`;
+    }).join('');
+    const names = [...new Set([...st.stocks, ...st.snaps.flatMap((x) => x.items)].filter((x) => x.name).map((x) => x.name))];
+    return `${hint}${top}<datalist id="dl-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dl-sectors">${s.sectors.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <div class="bar-actions"><button class="btn" data-act="add" data-n="snapitems">＋ 종목 추가</button></div>
+      <div class="scroll"><table class="t edit"><thead><tr><th>증권사</th><th>종목명</th><th>코드</th><th>시장</th><th>섹터</th><th>보유수량</th><th>매입단가(현지)</th><th>평균환율</th><th>현재가</th><th class="r">매입금액(원)</th><th class="r">평가금액(원)</th><th class="r">수익률</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${rows ? '' : '<div class="empty">종목을 추가해 보세요</div>'}`;
+  }
+  function snapsComp() {
+    const sn = curSnap(), o = {}; if (!sn) return o;
+    sn.items.forEach((r) => {
+      const m = A.market(r.market), qty = A.num(r.qty), avg = A.num(r.avg), q = A.priceOf(r.code);
+      const cur = q && q.price ? A.num(q.price) : avg;
+      const fxc = A.num(r.fx) || (m.currency === 'KRW' ? 1 : A.fxAt(m.currency, sn.date));
+      const costK = qty * avg * fxc, evalK = qty * cur * A.fxNow(m.currency), pr = costK ? evalK / costK - 1 : 0;
+      o[r.id] = [A.n0(costK), A.n0(evalK), `<span class="${A.cls(pr)}">${A.pct(pr)}</span>`];
+    });
+    return o;
+  }
+
   function stocksView() {
-    const s = A.state.settings;
-    const hint = `<p class="note">매수·매도 내역을 입력하세요. 수량은 항상 <b>양수</b>로 입력하고 <b>매매구분</b>으로 구분합니다. 환율을 비워두면 현재(또는 과거) 환율을 자동 적용해요. 국내 종목은 환율 1.</p>`;
-    const rows = A.state.stocks.map((r) => `<tr data-n="stocks" data-id="${r.id}">
+    if (A.ui.sview === 'div') A.ui.sview = 'trade';
+    const s = A.state.settings, sv = A.ui.sview;
+    const all = A.state.stocks;
+    const isDiv = (r) => r.side === '배당';
+    const need = (r) => !isDiv(r) && !(A.num(r.qty) > 0);
+    const shown = all.filter((r) => (sv === 'all' ? true : sv === 'div' ? isDiv(r) : !isDiv(r)));
+    const nNeed = all.filter(need).length;
+    const nDiv = all.filter(isDiv).length;
+    const divs = A.dividendsByYear();
+    const hint = `<p class="note">${A.hasSnaps() ? '<b>보유 종목은 「보유잔고」 탭 기준</b>이에요. 여기서는 <b>배당·분배금과 매도 실현손익</b> 기록용으로 쓰세요. ' : ''}매수·매도·배당 내역을 입력하세요. 수량은 항상 <b>양수</b>로 입력하고 <b>매매구분</b>으로 구분합니다. <b>거래금액</b>만 알면 수량을 넣을 때 단가가 자동 계산돼요. 환율은 비워두면 자동 적용(국내는 1).</p>`;
+    const chips = `<div class="chips">${[['trade', `매수·매도 ${all.length - nDiv}`], ['all', '전체']].map(([k, l]) => `<button class="chip${sv === k ? ' on' : ''}" data-act="sview" data-v="${k}">${l}</button>`).join('')}</div>`;
+    const banner = nNeed ? `<div class="banner">⚠️ 수량이 비어 있는 거래 <b>${nNeed}건</b> — 수량을 넣어야 보유 종목·손익에 반영돼요. (노란 줄 표시)</div>` : '';
+    const divBox = sv === 'div' && nDiv ? `<div class="sumbox" style="margin:0 0 12px">${Object.keys(divs).sort().reverse().map((y) => `<div><small>${y}년 배당·분배금</small><b class="up">${A.n0(divs[y])}원</b></div>`).join('')}</div>` : '';
+    const rows = shown.map((r) => {
+      const amt = isDiv(r) ? r.price : (A.num(r.price) > 0 && A.num(r.qty) > 0 ? +(A.num(r.price) * A.num(r.qty)).toFixed(2) : (r.amtHint || ''));
+      return `<tr data-n="stocks" data-id="${r.id}"${need(r) ? ' class="need"' : ''}>
       <td>${cell('stocks', r.id, 'date', 'date', r.date)}</td>
       <td>${cell('stocks', r.id, 'broker', 'select', r.broker, { options: s.brokers })}</td>
-      <td>${cell('stocks', r.id, 'side', 'select', r.side, { options: ['매수', '매도'] })}</td>
+      <td>${cell('stocks', r.id, 'side', 'select', r.side, { options: ['매수', '매도', '배당'] })}</td>
       <td>${cell('stocks', r.id, 'name', 'text', r.name, { list: 'dl-names' })}</td>
       <td>${cell('stocks', r.id, 'code', 'text', r.code, { ph: 'AAPL / 005930' })}</td>
       <td>${cell('stocks', r.id, 'market', 'select', r.market, { options: s.markets.map((m) => m.market) })}</td>
       <td>${cell('stocks', r.id, 'sector', 'text', r.sector, { list: 'dl-sectors' })}</td>
-      <td>${cell('stocks', r.id, 'price', 'number', r.price)}</td>
-      <td>${cell('stocks', r.id, 'qty', 'number', r.qty)}</td>
+      <td>${isDiv(r) ? '<span class="mute">–</span>' : cell('stocks', r.id, 'price', 'number', r.price, { ph: '자동' })}</td>
+      <td>${isDiv(r) ? '<span class="mute">–</span>' : cell('stocks', r.id, 'qty', 'number', r.qty, { ph: '필요' })}</td>
+      <td>${cell('stocks', r.id, 'amt', 'number', amt, { ph: isDiv(r) ? '배당금' : '거래금액' })}</td>
       <td>${cell('stocks', r.id, 'fx', 'number', r.fx, { ph: '자동' })}</td>
-      <td class="comp r" data-ci="0"></td><td class="comp r" data-ci="1"></td><td class="comp r" data-ci="2"></td><td>${delBtn('stocks', r.id)}</td></tr>`).join('');
-    const names = [...new Map(A.state.stocks.filter((x) => x.name).map((x) => [x.name, x])).keys()];
-    return `${hint}<div class="bar-actions"><button class="btn" data-act="add" data-n="stocks">＋ 거래 추가</button><button class="btn ghost" data-act="sortStocks">날짜순 정렬</button></div>
+      <td class="comp r" data-ci="0"></td><td class="comp r" data-ci="1"></td><td class="comp r" data-ci="2"></td><td>${delBtn('stocks', r.id)}</td></tr>`;
+    }).join('');
+    const names = [...new Map(all.filter((x) => x.name).map((x) => [x.name, x])).keys()];
+    return `${hint}<div class="filters">${chips}<div class="bar-actions" style="margin:0"><button class="btn" data-act="add" data-n="stocks">＋ 거래 추가</button><button class="btn ghost" data-act="sortStocks">날짜순 정렬</button></div></div>${banner}${divBox}
       <datalist id="dl-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dl-sectors">${s.sectors.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-      <div class="scroll"><table class="t edit"><thead><tr><th>구매일</th><th>증권사</th><th>매매</th><th>종목명</th><th>종목코드</th><th>시장</th><th>섹터</th><th>단가(현지통화)</th><th>수량</th><th>환율</th><th class="r">총액(원)</th><th class="r">실평단가</th><th class="r">실현손익(원)</th><th></th></tr></thead><tbody>${rows || ''}</tbody></table></div>${rows ? '' : '<div class="empty">거래를 추가해 보세요</div>'}`;
+      <div class="scroll"><table class="t edit"><thead><tr><th>날짜</th><th>증권사</th><th>구분</th><th>종목명</th><th>종목코드</th><th>시장</th><th>섹터</th><th>단가(현지통화)</th><th>수량</th><th>거래금액</th><th>환율</th><th class="r">총액(원)</th><th class="r">실평단가</th><th class="r">실현손익(원)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${rows ? '' : '<div class="empty">표시할 내역이 없어요</div>'}`;
   }
   function stocksComp() {
     const { rows } = A.processTrades(A.state.stocks);
     const o = {}; rows.forEach((r) => {
       const m = r.market;
-      o[r.id] = [A.n0(r.amountKRW), r.avgAtTrade ? A.money(r.avgAtTrade, m) : '–', r.side === '매도' ? `<span class="${A.cls(r.realized)}">${A.n0(r.realized)}</span>` : '–'];
+      o[r.id] = r.dividend ? [A.n0(r.amountKRW), '–', '<span class="mute">배당</span>']
+        : [(A.num(r.price) > 0 && A.num(r.qty) > 0) || !A.num(r.amtHint) ? A.n0(r.amountKRW) : `<span class="mute" title="수량 입력 전 — 거래금액 기준">${A.n0(A.num(r.amtHint) * r.fx)}</span>`, r.avgAtTrade ? A.money(r.avgAtTrade, m) : '–', r.side === '매도' ? `<span class="${A.cls(r.realized)}">${A.n0(r.realized)}</span>` : '–'];
     });
     return o;
   }
@@ -166,10 +226,10 @@
 
   function cashView() {
     const s = A.state.settings, accs = A.state.accounts;
-    const accRows = accs.map((a) => `<tr data-n="accounts" data-id="${a.id}"><td>${cell('accounts', a.id, 'name', 'text', a.name)}</td><td>${cell('accounts', a.id, 'bank', 'select', a.bank, { options: s.banks })}</td><td>${cell('accounts', a.id, 'currency', 'select', a.currency, { options: s.markets.map((m) => m.currency) })}</td><td>${delBtn('accounts', a.id)}</td></tr>`).join('');
+    const accRows = accs.map((a) => `<tr data-n="accounts" data-id="${a.id}"><td>${cell('accounts', a.id, 'name', 'text', a.name)}</td><td>${cell('accounts', a.id, 'bank', 'select', a.bank, { options: s.banks })}</td><td>${cell('accounts', a.id, 'currency', 'select', a.currency, { options: s.markets.map((m) => m.currency) })}</td><td>${cell('accounts', a.id, 'rate', 'number', a.rate ?? '', { ph: '연 %' })}</td><td>${cell('accounts', a.id, 'memo', 'text', a.memo ?? '', { ph: '우대조건·메모' })}</td><td>${delBtn('accounts', a.id)}</td></tr>`).join('');
     const bals = A.state.balances.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
     const balRows = bals.map((b) => `<tr data-n="balances" data-id="${b.id}"><td>${cell('balances', b.id, 'date', 'date', b.date)}</td>${accs.map((a) => `<td>${cell('balances', b.id, 'v:' + a.id, 'number', b.values[a.id] ?? '')}</td>`).join('')}<td class="comp r" data-ci="0"></td><td>${delBtn('balances', b.id)}</td></tr>`).join('');
-    return `${card('· 계좌', `<div class="bar-actions"><button class="btn" data-act="add" data-n="accounts">＋ 계좌 추가</button></div><table class="t edit"><thead><tr><th>계좌명</th><th>은행</th><th>통화</th><th></th></tr></thead><tbody>${accRows}</tbody></table>`)}
+    return `${card('· 계좌', `<div class="bar-actions"><button class="btn" data-act="add" data-n="accounts">＋ 계좌 추가</button></div><table class="t edit"><thead><tr><th>계좌명</th><th>은행</th><th>통화</th><th>금리(연%)</th><th>메모</th><th></th></tr></thead><tbody>${accRows}</tbody></table>`)}
       ${card('· 잔액 기록 (날짜별 스냅샷)', `<p class="note">월말(또는 원하는 날짜)의 잔액을 기록하세요. 각 날짜 기준 가장 최근 기록이 자산 추이에 반영돼요. 외화 계좌는 현재 환율로 환산합니다.</p><div class="bar-actions"><button class="btn" data-act="add" data-n="balances">＋ 오늘 잔액 기록</button></div>
       <div class="scroll"><table class="t edit"><thead><tr><th>날짜</th>${accs.map((a) => `<th>${esc(a.name)}<small>${esc(a.currency)}</small></th>`).join('')}<th class="r">합계(원)</th><th></th></tr></thead><tbody>${balRows}</tbody></table></div>${balRows ? '' : '<div class="empty">잔액을 기록해 보세요</div>'}`)}`;
   }
@@ -218,10 +278,53 @@
       <label class="row">앱 이름 <input type="text" data-set="title" value="${esc(s.title)}"></label>`)}`;
   }
 
+
+  /* ---------- 점검 (목표 비중 · 원금 대비 수익 · ISA 한도) ---------- */
+  function checkView() {
+    const t = A.today(), now = A.summaryAt(t), s = A.state.settings, tg = s.targets;
+
+    const yr = String(new Date().getFullYear()), RMs = s.realizedManual = s.realizedManual || {};
+    const c0 = card('· 한 달에 한 번만 하면 되는 점검', `<ol class="note" style="line-height:1.9;padding-left:18px"><li><b>📦 보유잔고</b> 탭 → "새 잔고 기록(오늘)" → 증권앱 잔고 화면대로 수량·평단가 고치기</li><li><b>💰 입출금</b> 탭 → "오늘 잔액 기록" → 통장 잔액만 고치기</li><li>아래 <b>올해 실현손익</b> 한 칸 고치기 (증권앱 "기간손익/실현손익"에서 올해 숫자 한 개)</li><li>이번 달에 내 돈을 더 넣었다면 아래 "내가 넣은 돈"에 한 줄 추가</li></ol>
+      <label class="fld">${yr}년 실현손익(원) — 판 주식으로 확정된 손익, 증권앱의 "기간손익"에서 확인 ${cell('realizedManual', 'r', yr, 'number', RMs[yr] ?? '', { ph: '예: 123000 / -50000' })}</label>`);
+    const items = [['주식', now.stk], ['현금', now.cash], ['예적금', now.sav], ['보험', now.ins]];
+    const tot = now.total || 1, tsum = items.reduce((x, [k]) => x + A.num(tg[k]), 0);
+    const rows = items.map(([k, v]) => {
+      const cur = v / tot * 100, goal = A.num(tg[k]), diff = goal ? cur - goal : 0, move = goal ? (goal / 100 * tot - v) : 0;
+      return `<tr><td><b>${k}</b></td><td class="r">${A.n0(v)}원</td><td class="r">${cur.toFixed(1)}%</td><td class="r">${cell('targets', 't', k, 'number', tg[k], { ph: '목표 %' })}</td>
+        <td class="r">${goal ? `<b class="${Math.abs(diff) < 3 ? '' : diff > 0 ? 'up' : 'down'}">${diff > 0 ? '+' : ''}${diff.toFixed(1)}%p</b><small>${Math.abs(move) < 1 ? '딱 맞아요' : (move > 0 ? '약 ' + A.n0(move) + '원 더 담기' : '약 ' + A.n0(-move) + '원 줄이기')}</small>` : '<span class="mute">–</span>'}</td></tr>`;
+    }).join('');
+    const c1 = card('· 목표 비중', `<p class="note">"내 자산을 어떤 비율로 나눌지" 목표를 적으면, 지금 비율과 비교해서 얼마를 더 담고 줄일지 알려줘요. 차이가 ±3%p 이내면 괜찮은 편이에요.</p>
+      <table class="t edit"><thead><tr><th>구분</th><th class="r">현재 금액</th><th class="r">현재 비중</th><th class="r">목표 비중(%)</th><th class="r">차이 / 조정</th></tr></thead><tbody>${rows}</tbody></table>
+      ${tsum && Math.round(tsum) !== 100 ? `<p class="note"><em class="warn">목표 합계가 ${tsum}%예요. 100%로 맞춰 주세요.</em></p>` : ''}`);
+
+    const dep = A.state.deposits.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+    const principal = dep.filter((d) => d.date <= t).reduce((x, d) => x + A.num(d.amount), 0);
+    const gain = now.total - principal;
+    const dr = dep.map((d) => `<tr data-n="deposits" data-id="${d.id}"><td>${cell('deposits', d.id, 'date', 'date', d.date)}</td><td>${cell('deposits', d.id, 'amount', 'number', d.amount, { ph: '입금 +, 출금 -' })}</td><td>${cell('deposits', d.id, 'memo', 'text', d.memo, { ph: '메모' })}</td><td>${delBtn('deposits', d.id)}</td></tr>`).join('');
+    const c2 = card('· 내가 넣은 돈 대비 수익', `<p class="note">월급처럼 <b>내 돈을 더 넣은 것</b>과 <b>시세가 올라서 늘어난 것</b>은 달라요. 넣은 돈(입금은 +, 뺀 돈은 -)을 기록해 두면 진짜 수익이 얼마인지 알 수 있어요. 처음에는 "지금까지 넣은 총액"을 한 줄로 적어도 돼요.</p>
+      <div class="sumbox" style="margin:0 0 12px"><div><small>내가 넣은 돈</small><b>${A.n0(principal)}원</b></div><div><small>지금 총 자산</small><b>${A.n0(now.total)}원</b></div>
+      <div><small>진짜 수익</small><b class="${A.cls(gain)}">${principal ? `${gain > 0 ? '+' : ''}${A.n0(gain)}원 (${A.pct(gain / principal)})` : '<span class="mute">입금 기록 필요</span>'}</b></div></div>
+      <div class="bar-actions"><button class="btn" data-act="add" data-n="deposits">＋ 입출금 기록</button></div>
+      ${dr ? `<table class="t edit"><thead><tr><th>날짜</th><th>금액(원)</th><th>메모</th><th></th></tr></thead><tbody>${dr}</tbody></table>` : ''}`);
+
+    const I = s.isa, lim = A.num(I.limitTotal), limY = A.num(I.limitYear), pt = A.num(I.paidTotal), py = A.num(I.paidYear), limN = A.num(I.limitNow) || limY;
+    const bar = (v, m) => `<div class="meter"><i style="width:${m ? Math.min(100, v / m * 100) : 0}%"></i></div>`;
+    const isaDiv = A.state.stocks.filter((x) => x.side === '배당' && /ISA/.test(x.broker || '')).reduce((x, r) => x + A.num(r.price), 0);
+    const c3 = card('· ISA 세금 한도', `<p class="note">ISA는 <b>세금 혜택(비과세)</b>을 받는 대신 <b>넣을 수 있는 돈에 한도</b>가 있어요. 아래 숫자는 <b>현재 세법</b> 기준 기본값이고, 2026년 세제개편안(한도 상향 등)은 확정 전이라 바뀌면 직접 고쳐 주세요.</p>
+      <div class="grid2" style="margin-bottom:8px"><label class="fld">계좌 유형 ${cell('isa', 'i', 'type', 'select', I.type, { options: ['일반형', '서민형', '농어민형'] })}</label><label class="fld">가입일 ${cell('isa', 'i', 'open', 'date', I.open)}</label><label class="fld">만기일 ${cell('isa', 'i', 'end', 'date', I.end || '')}</label>
+      <label class="fld">올해 입금한 돈(원, 참고) ${cell('isa', 'i', 'paidYear', 'number', I.paidYear)}</label><label class="fld">지금까지 넣은 돈(납입원금, 원) ${cell('isa', 'i', 'paidTotal', 'number', I.paidTotal)}</label>
+      <label class="fld">지금 입금 가능 최대 한도(원) — 앱 "최대 한도" ${cell('isa', 'i', 'limitNow', 'number', I.limitNow)}</label><label class="fld">연 납입 한도(원) ${cell('isa', 'i', 'limitYear', 'number', I.limitYear)}</label><label class="fld">총 납입 한도(원) ${cell('isa', 'i', 'limitTotal', 'number', I.limitTotal)}</label>
+      <label class="fld">비과세 한도(순이익, 원) ${cell('isa', 'i', 'taxFree', 'number', I.taxFree)}</label></div>
+      <p class="note">지금 입금 가능 한도 ${A.n0(pt)} / ${A.n0(limN)}원 ${bar(pt, limN)} 더 넣을 수 있는 돈 <b>${A.n0(Math.max(0, limN - pt))}원</b><small>미리 안 쓴 연 한도는 다음 해로 넘어가요(이월). 그래서 가입 후 해가 지날수록 한도가 연 2천만원씩 늘어요.</small></p>
+      <p class="note">평생 한도: 총 납입 ${A.n0(pt)} / ${A.n0(lim)}원 ${bar(pt, lim)} 남은 한도 <b>${A.n0(Math.max(0, lim - pt))}원</b></p>
+      <p class="note">${I.end ? `만기까지 D-${Math.max(0, A.diffDays(I.end, t))}일 · ` : ''}평가이익은 팔기 전까지 세금 계산이 안 돼요. 만기 때 순이익이 비과세 한도 <b>${A.n0(A.num(I.taxFree))}원</b>까지는 세금이 없고, 넘는 부분은 약 9.9% 분리과세예요.</p>`);
+    return c0 + c1 + c2 + c3;
+  }
+
   /* ---------- 렌더 ---------- */
-  const comps = { stocks: stocksComp, savings: savingsComp, cash: cashComp, ins: insComp };
+  const comps = { snaps: snapsComp, stocks: stocksComp, savings: savingsComp, cash: cashComp, ins: insComp };
   const compKey = { stocks: 'stocks', savings: 'savings', balances: 'cash', insurance: 'ins' };
-  const VIEWS = { dash, stocks: stocksView, savings: savingsView, cash: cashView, ins: insView, settings: settingsView };
+  const VIEWS = { dash, check: checkView, snaps: snapsView, stocks: stocksView, savings: savingsView, cash: cashView, ins: insView, settings: settingsView };
 
   function applyComputed() {
     const tab = A.ui.tab, fn = comps[tab]; if (!fn) return;
@@ -249,10 +352,13 @@
   A.render = render;
 
   /* ---------- 이벤트 ---------- */
-  const listOf = (n) => (n === 'markets' ? A.state.settings.markets : A.state[n]);
+  const listOf = (n) => (n === 'markets' ? A.state.settings.markets : n === 'snapitems' ? (curSnap() || { items: [] }).items : A.state[n]);
   const getObj = (n, id) => {
     if (n === 'prices') return (A.state.prices[id] = A.state.prices[id] || {});
     if (n === 'markets') return A.state.settings.markets[+id];
+    if (n === 'targets') return A.state.settings.targets;
+    if (n === 'isa') return A.state.settings.isa;
+    if (n === 'realizedManual') return (A.state.settings.realizedManual = A.state.settings.realizedManual || {});
     return listOf(n).find((x) => x.id === id);
   };
 
@@ -266,17 +372,48 @@
     return true;
   }
 
+  function autofillSnap(row, k) {
+    if (k !== 'name' && k !== 'code') return false;
+    const pool = [...A.state.stocks, ...A.state.snaps.flatMap((x) => x.items)];
+    const other = pool.find((x) => x !== row && x.name && x.code && (k === 'name' ? x.name === row.name : x.code === row.code));
+    if (!other) return false;
+    if (k === 'name') row.code = other.code; else row.name = other.name;
+    row.market = other.market; row.sector = other.sector; return true;
+  }
+
   document.addEventListener('change', (e) => {
     const el = e.target;
     if (el.id === 'imp') {
       const f = el.files[0]; if (!f) return;
       const rd = new FileReader();
-      rd.onload = () => { try { const j = JSON.parse(rd.result); if (!j.v) throw 0; if (confirm('현재 데이터를 가져온 파일로 교체할까요?')) { A.reset(j); A.load(); render(); } } catch (err) { alert('올바른 자산랜드 JSON 파일이 아니에요.'); } };
+      rd.onload = () => { try { const j = JSON.parse(rd.result); if (!j.v) throw 0;
+        if (j.merge) { // 기존 데이터에 추가
+          const st = A.state, key = (x) => [x.date, x.side, x.code, Math.round(A.num(x.price) > 0 && A.num(x.qty) > 0 ? A.num(x.price) * A.num(x.qty) : A.num(x.amtHint))].join('|');
+          const have = new Set(st.stocks.map(key)); let cnt = 0;
+          (j.stocks || []).forEach((x) => { if (!have.has(key(x))) { st.stocks.push({ ...x, id: A.uid() }); cnt++; } });
+          ['brokers', 'sectors', 'banks'].forEach((k) => ((j.settings || {})[k] || []).forEach((x) => { if (!st.settings[k].includes(x)) st.settings[k].push(x); }));
+          let removed = 0;
+          if (j.cleanPending) { const before = st.stocks.length; st.stocks = st.stocks.filter((x) => x.side === '배당' || A.num(x.qty) > 0 || !A.num(x.amtHint)); removed = before - st.stocks.length; } // 수량 없는 임시 거래 정리
+          if (j.isa) Object.assign(st.settings.isa, j.isa);
+          if (j.realizedManual) Object.assign(st.settings.realizedManual = st.settings.realizedManual || {}, j.realizedManual);
+          Object.entries(j.accountPatch || {}).forEach(([nm, p]) => { const ac = st.accounts.find((x) => x.name === nm); if (ac) Object.assign(ac, p); });
+          (j.accounts || []).forEach((a) => { if (!st.accounts.find((x) => x.name === a.name)) st.accounts.push({ currency: 'KRW', ...a, id: A.uid() }); });
+          (j.balances || []).forEach((b) => {
+            let snap = st.balances.find((x) => x.date === b.date);
+            if (!snap) { snap = { id: A.uid(), date: b.date, values: {} }; st.balances.push(snap); }
+            Object.entries(b.byName || {}).forEach(([nm, amt]) => { const ac = st.accounts.find((x) => x.name === nm); if (ac) snap.values[ac.id] = amt; });
+          });
+          if (j.replaceTradesOfBroker) st.stocks = st.stocks.filter((x) => x.side === '배당' || x.broker !== j.replaceTradesOfBroker);
+          (j.snaps || []).forEach((sn) => { st.snaps = st.snaps.filter((x) => x.date !== sn.date); st.snaps.push({ ...sn, id: A.uid(), items: sn.items.map((x) => ({ ...x, id: A.uid() })) }); });
+          Object.entries(j.prices || {}).forEach(([c, q]) => { st.prices[c] = { ...(st.prices[c] || {}), ...q }; });
+          st.stocks.sort((a, b) => (a.date < b.date ? 1 : -1)); A.save(true); render(); alert(`가져오기 완료 — 거래·배당 ${cnt}건` + ((j.accounts || []).length ? `, 계좌 ${(j.accounts || []).length}개·잔액` : '') + ((j.snaps || []).length ? ', 보유잔고' : '') + (removed ? ` (수량 없는 임시 거래 ${removed}건 정리)` : '') + ' 이미 있는 내역은 건너뜁니다.'); return;
+        }
+        if (confirm('현재 데이터를 가져온 파일로 교체할까요?')) { A.reset(j); A.load(); render(); } } catch (err) { alert('올바른 자산랜드 JSON 파일이 아니에요.'); } };
       rd.readAsText(f); return;
     }
     if (el.dataset.ui) {
       const k = el.dataset.ui, v = el.value;
-      if (k === 'unit') { A.state.settings.unit = v; A.save(true); } else A.ui[k] = /^\d+$/.test(v) && k !== 'year' ? +v : v;
+      if (k === 'unit') { A.state.settings.unit = v; A.save(true); } else A.ui[k] = /^\d+$/.test(v) && k !== 'year' && k !== 'snapId' ? +v : v;
       saveUi(); render(); return;
     }
     if (el.dataset.lines) { A.state.settings[el.dataset.lines] = el.value.split('\n').map((x) => x.trim()).filter(Boolean); A.save(true); return; }
@@ -284,12 +421,27 @@
     if (el.dataset.k) {
       const { n, id, k, t } = el.dataset, o = getObj(n, id); if (!o) return;
       let v = t === 'check' ? el.checked : t === 'number' ? (el.value.trim() === '' ? '' : A.num(el.value)) : el.value;
-      if (n === 'prices') { if (k === 'price' || k === 'prev') { o[k] = v === '' ? undefined : v; o.manual = true; if (k === 'price' && !o.prev) o.prev = v; } else o[k] = v || undefined; }
+      let special = false;
+      if (n === 'stocks' && k === 'amt') { // 거래금액 ↔ 단가·수량 연동
+        const a = v === '' ? 0 : v; special = true;
+        if (o.side === '배당') { o.price = a; o.qty = 1; } else { o.amtHint = a; if (A.num(o.qty) > 0 && a) o.price = +(a / A.num(o.qty)).toFixed(6); }
+      }
+      if (special) { /* 위에서 처리 */ }
+      else if (n === 'prices') { if (k === 'price' || k === 'prev') { o[k] = v === '' ? undefined : v; o.manual = true; if (k === 'price' && !o.prev) o.prev = v; } else o[k] = v || undefined; }
       else if (k.startsWith('v:')) o.values[k.slice(2)] = v;
       else o[k] = v;
-      let full = false;
-      if (n === 'stocks') { full = autofill(o, k); if (k === 'market' && !o.fx) full = true; }
-      if (n === 'markets' || n === 'accounts' || n === 'prices') full = true;
+      if (n === 'isa' && k === 'type') o.taxFree = v === '일반형' ? 2000000 : 4000000;
+      let full = special;
+      if (n === 'stocks' && !special) {
+        full = autofill(o, k) || full; if (k === 'market' && !o.fx) full = true;
+        if (k === 'qty' && A.num(o.qty) > 0 && !A.num(o.price) && A.num(o.amtHint)) o.price = +(A.num(o.amtHint) / A.num(o.qty)).toFixed(6); // 거래금액만 있던 거래
+        if (k === 'qty' || k === 'price') { if (A.num(o.price) > 0 && A.num(o.qty) > 0) o.amtHint = +(A.num(o.price) * A.num(o.qty)).toFixed(2); }
+        if (k === 'side') { if (v === '배당') { if (!A.num(o.price)) o.price = A.num(o.amtHint) || ''; o.qty = 1; } full = true; }
+        if (k === 'qty' || k === 'price') full = true;
+      }
+      if (n === 'snapitems') full = autofillSnap(o, k) || k === 'market' || k === 'code';
+      if (n === 'snaps' && k === 'date') full = true;
+      if (n === 'markets' || n === 'accounts' || n === 'prices' || n === 'targets' || n === 'isa' || n === 'deposits' || n === 'realizedManual') full = true;
       A.save(true);
       if (full) render(); else applyComputed();
     }
@@ -299,13 +451,22 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act, n = b.dataset.n, st = A.state;
     if (act === 'tab') { A.ui.tab = b.dataset.v; saveUi(); render(); window.scrollTo(0, 0); }
+    else if (act === 'sview') { A.ui.sview = b.dataset.v; saveUi(); render(); }
     else if (act === 'market') { A.ui.market = b.dataset.v; saveUi(); render(); }
     else if (act === 'add') {
       const t = A.today();
-      if (n === 'stocks') { const l = lastOf(st.stocks); const mk = l.market || '국내'; st.stocks.unshift({ id: A.uid(), date: t, broker: l.broker || st.settings.brokers[0] || '', side: '매수', name: '', code: '', market: mk, sector: '', price: '', qty: '', fx: mk === '국내' ? 1 : '' }); }
+      if (n === 'stocks') { const l = lastOf(st.stocks); const mk = l.market || '국내'; st.stocks.unshift({ id: A.uid(), date: t, broker: l.broker || st.settings.brokers[0] || '', side: (A.ui.sview === 'div' ? '배당' : '매수'), name: '', code: '', market: mk, sector: '', price: '', qty: A.ui.sview === 'div' ? 1 : '', fx: mk === '국내' ? 1 : '' }); }
       if (n === 'savings') st.savings.unshift({ id: A.uid(), type: '예금', bank: st.settings.banks[0] || '', start: t, rate: 3, months: 12, amount: '', taxfree: false, currency: 'KRW' });
       if (n === 'accounts') st.accounts.push({ id: A.uid(), name: '새 통장', bank: st.settings.banks[0] || '', currency: 'KRW' });
       if (n === 'balances') { const last = st.balances.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0]; st.balances.push({ id: A.uid(), date: t, values: Object.assign({}, last ? last.values : {}) }); }
+      if (n === 'snaps') {
+        const ex = st.snaps.find((x) => x.date === t);
+        if (ex) A.ui.snapId = ex.id;
+        else { const last = snapsSorted()[0]; const ns = { id: A.uid(), date: t, items: last ? last.items.map((x) => ({ ...x, id: A.uid() })) : [] }; st.snaps.push(ns); A.ui.snapId = ns.id; }
+        saveUi();
+      }
+      if (n === 'snapitems') { let sn = curSnap(); if (!sn) { sn = { id: A.uid(), date: t, items: [] }; st.snaps.push(sn); A.ui.snapId = sn.id; } const l = sn.items[sn.items.length - 1] || {}; sn.items.push({ id: A.uid(), broker: l.broker || st.settings.brokers[0] || '', name: '', code: '', market: l.market || '국내', sector: '', qty: '', avg: '', fx: '' }); }
+      if (n === 'deposits') st.deposits.unshift({ id: A.uid(), date: t, amount: '', memo: '' });
       if (n === 'insurance') st.insurance.unshift({ id: A.uid(), company: '', desc: '', start: t, end: '', monthly: '' });
       A.save(true); render();
     }
@@ -313,6 +474,7 @@
       if (!confirm('이 행을 삭제할까요?')) return;
       const l = listOf(n); const i = l.findIndex((x) => x.id === b.dataset.id); if (i >= 0) l.splice(i, 1);
       if (n === 'accounts') st.balances.forEach((x) => delete x.values[b.dataset.id]);
+      if (n === 'snaps') A.ui.snapId = null;
       A.save(true); render();
     }
     else if (act === 'sortStocks') { st.stocks.sort((a, b) => (a.date < b.date ? 1 : -1)); A.save(true); render(); }

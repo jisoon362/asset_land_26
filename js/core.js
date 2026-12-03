@@ -86,6 +86,18 @@
         { id: A.uid(), company: '국민연금', desc: '국민연금', start: m(30), end: '', monthly: 99270 },
         { id: A.uid(), company: '노란우산', desc: '노란우산공제', start: m(18), end: '', monthly: 50000 },
       ],
+      snaps: [
+        { id: A.uid(), date: m(6), items: [
+          { id: A.uid(), broker: '증권사A', name: '애플', code: 'AAPL', market: '미국', sector: '기술주', qty: 10, avg: 190, fx: 1330 },
+          { id: A.uid(), broker: '증권사A', name: '엔비디아', code: 'NVDA', market: '미국', sector: '반도체', qty: 8, avg: 120, fx: 1360 },
+          { id: A.uid(), broker: '증권사B', name: '삼성전자', code: '005930', market: '국내', sector: '반도체', qty: 20, avg: 72000, fx: 1 }] },
+        { id: A.uid(), date: t, items: [
+          { id: A.uid(), broker: '증권사A', name: '애플', code: 'AAPL', market: '미국', sector: '기술주', qty: 14, avg: 201.43, fx: '' },
+          { id: A.uid(), broker: '증권사A', name: '엔비디아', code: 'NVDA', market: '미국', sector: '반도체', qty: 5, avg: 120, fx: '' },
+          { id: A.uid(), broker: '증권사B', name: '삼성전자', code: '005930', market: '국내', sector: '반도체', qty: 20, avg: 72000, fx: 1 },
+          { id: A.uid(), broker: '증권사A', name: '마이크로소프트', code: 'MSFT', market: '미국', sector: '클라우드', qty: 5, avg: 420, fx: '' },
+          { id: A.uid(), broker: '증권사B', name: '한국전력', code: '015760', market: '국내', sector: '전력', qty: 50, avg: 21000, fx: 1 }] },
+      ],
       prices: {
         AAPL: { price: 255, prev: 253, manual: true },
         NVDA: { price: 180, prev: 183, manual: true },
@@ -109,13 +121,21 @@
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
     A.state = s && s.v ? s : A.sample();
+    A.normalize();
+    return A.state;
+  };
+  A.normalize = () => {
     A.state.settings = Object.assign(A.defaultSettings(), A.state.settings);
     A.state.prices = A.state.prices || {};
     A.state.fxHist = A.state.fxHist || {};
-    ['stocks', 'savings', 'accounts', 'balances', 'insurance'].forEach((k) => (A.state[k] = A.state[k] || []));
+    A.state.deposits = A.state.deposits || [];
+    const st0 = A.state.settings;
+    st0.targets = Object.assign({ 주식: '', 현금: '', 예적금: '', 보험: '' }, st0.targets);
+    st0.isa = Object.assign({ type: '일반형', open: '', paidTotal: '', paidYear: '', limitYear: 20000000, limitNow: 40000000, limitTotal: 100000000, taxFree: 2000000 }, st0.isa);
+    ['stocks', 'savings', 'accounts', 'balances', 'insurance', 'snaps'].forEach((k) => (A.state[k] = A.state[k] || []));
     return A.state;
   };
-  A.reset = (data) => { A.state = data; A.save(); };
+  A.reset = (data) => { A.state = data; A.normalize(); A.save(); };
 
   /* ---------- 시장/환율 ---------- */
   A.market = (name) => A.state.settings.markets.find((m) => m.market === name) || A.state.settings.markets[0];
@@ -141,10 +161,15 @@
   /* ---------- 주식 계산 ---------- */
   // 거래를 날짜순 이동평균법으로 처리
   A.processTrades = (trades) => {
-    const list = trades.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const list = trades.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.side === '매도') - (b.side === '매도')));
     const pos = {}; // code -> {qty, costL, costK}
     const rows = [];
     for (const t of list) {
+      if (t.side === '배당') { // 배당·분배금: 금액만 기록, 보유수량에는 영향 없음
+        const fx = A.num(t.fx) || A.fxAt(A.market(t.market).currency, t.date), amt = A.num(t.price) * (A.num(t.qty) || 1);
+        rows.push({ ...t, fx, amount: amt, amountKRW: amt * fx, avgAtTrade: 0, realized: 0, dividend: true });
+        continue;
+      }
       const qty = Math.abs(A.num(t.qty)), price = A.num(t.price), fx = A.num(t.fx) || A.fxAt(A.market(t.market).currency, t.date);
       const p = (pos[t.code] = pos[t.code] || { qty: 0, costL: 0, costK: 0, t });
       const r = { ...t, fx, amount: price * qty, amountKRW: price * qty * fx, avgAtTrade: 0, realized: 0 };
@@ -167,16 +192,31 @@
 
   A.priceOf = (code) => A.state.prices[code] || null;
 
-  // 현재 보유 종목
+  /* ---------- 보유잔고(스냅샷) ---------- */
+  A.hasSnaps = () => A.state.snaps.length > 0;
+  A.latestSnap = (date) => A.state.snaps.filter((x) => x.date <= date).sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
+  const okFlt = (it, flt) => (!flt || !flt.broker || flt.broker === '전체' || it.broker === flt.broker) && (!flt || !flt.market || flt.market === '전체' || it.market === flt.market);
+
+  // 현재 보유 종목: 보유잔고가 있으면 최신 잔고 기준, 없으면 거래내역(이동평균)
   A.holdings = (opt = {}) => {
-    let trades = A.state.stocks.filter((t) => t.code && A.num(t.qty) > 0);
-    if (opt.broker && opt.broker !== '전체') trades = trades.filter((t) => t.broker === opt.broker);
-    const { pos } = A.processTrades(trades);
+    const pos = {};
+    if (A.hasSnaps()) {
+      const sn = A.latestSnap(A.today()) || A.state.snaps.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+      for (const it of sn.items) {
+        if (!it.code || !(A.num(it.qty) > 0) || !okFlt(it, opt)) continue;
+        const cur = A.market(it.market).currency, qty = A.num(it.qty), costL = qty * A.num(it.avg);
+        const fx = A.num(it.fx) || (cur === 'KRW' ? 1 : A.fxAt(cur, sn.date));
+        const p = (pos[it.code] = pos[it.code] || { qty: 0, costL: 0, costK: 0, t: it });
+        p.qty += qty; p.costL += costL; p.costK += costL * fx;
+      }
+    } else {
+      let trades = A.state.stocks.filter((t) => t.code && t.side !== '배당' && A.num(t.qty) > 0 && okFlt(t, opt));
+      const r = A.processTrades(trades).pos;
+      for (const code in r) if (r[code].qty > 1e-9) pos[code] = r[code];
+    }
     const out = [];
     for (const code in pos) {
-      const p = pos[code]; if (p.qty <= 1e-9) continue;
-      const t = p.t, m = A.market(t.market);
-      if (opt.market && opt.market !== '전체' && t.market !== opt.market) continue;
+      const p = pos[code], t = p.t, m = A.market(t.market);
       const q = A.priceOf(code);
       const avg = p.costL / p.qty;
       const cur = q && q.price ? A.num(q.price) : avg;
@@ -199,6 +239,13 @@
     const { rows } = A.processTrades(A.state.stocks.filter((t) => t.code));
     const by = {};
     rows.forEach((r) => { if (r.side === '매도') { const y = r.date.slice(0, 4); by[y] = (by[y] || 0) + r.realized; } });
+    return by;
+  };
+
+  A.dividendsByYear = () => {
+    const { rows } = A.processTrades(A.state.stocks.filter((t) => t.side === '배당'));
+    const by = {};
+    rows.forEach((r) => { const y = r.date.slice(0, 4); by[y] = (by[y] || 0) + r.amountKRW; });
     return by;
   };
 
@@ -261,11 +308,24 @@
   };
 
   // 날짜 d 시점의 주식 평가 (원)
-  A.stocksAt = (date, processed) => {
+  A.stocksAt = (date, processed, flt) => {
+    if (A.hasSnaps()) {
+      const sn = A.latestSnap(date);
+      if (!sn) return { value: 0, cost: 0 };
+      let value = 0, cost = 0;
+      for (const it of sn.items) {
+        if (!it.code || !(A.num(it.qty) > 0) || !okFlt(it, flt)) continue;
+        const cur = A.market(it.market).currency, qty = A.num(it.qty), avg = A.num(it.avg);
+        const fxc = A.num(it.fx) || (cur === 'KRW' ? 1 : A.fxAt(cur, sn.date));
+        value += A.priceAt(it.code, date, avg) * qty * A.fxAt(cur, date); cost += avg * qty * fxc;
+      }
+      return { value, cost };
+    }
     const { rows } = processed;
     const pos = {};
     for (const r of rows) {
       if (r.date > date) break;
+      if (r.dividend) continue;
       const p = (pos[r.code] = pos[r.code] || { qty: 0, costK: 0, costL: 0, last: r.price, market: r.market });
       const qty = Math.abs(A.num(r.qty));
       if (r.side === '매도') { const ratio = p.qty ? Math.min(1, qty / p.qty) : 0; p.costK -= p.costK * ratio; p.costL -= p.costL * ratio; p.qty -= Math.min(qty, p.qty); }
@@ -285,6 +345,7 @@
   A.firstDate = () => {
     const ds = [];
     A.state.stocks.forEach((s) => s.date && ds.push(s.date));
+    A.state.snaps.forEach((s) => s.date && ds.push(s.date));
     A.state.savings.forEach((s) => s.start && ds.push(s.start));
     A.state.balances.forEach((s) => s.date && ds.push(s.date));
     A.state.insurance.forEach((s) => s.start && ds.push(s.start));
@@ -321,8 +382,8 @@
     const processed = A.processTrades(A.state.stocks.filter((t) => t.code &&
       (!flt.market || flt.market === '전체' || t.market === flt.market) &&
       (!flt.broker || flt.broker === '전체' || t.broker === flt.broker)));
-    if (!processed.rows.length) return [];
-    const first = processed.rows[0].date;
+    if (!processed.rows.length && !A.hasSnaps()) return [];
+    const first = A.hasSnaps() ? A.state.snaps.map((x) => x.date).sort()[0] : processed.rows[0].date;
     let from = months ? A.addMonths(end, -months) : first;
     if (from < first) from = first;
     const span = A.diffDays(end, from);
@@ -330,7 +391,7 @@
     const pts = [];
     for (let i = 0; ; i += step) {
       let d = A.addDays(from, i); if (d > end) d = end;
-      const r = A.stocksAt(d, processed);
+      const r = A.stocksAt(d, processed, flt);
       pts.push({ date: d, value: r.value, cost: r.cost, profit: r.value - r.cost });
       if (d >= end) break;
     }
