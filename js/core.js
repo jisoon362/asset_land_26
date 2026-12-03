@@ -114,9 +114,12 @@
   const subs = [];
   A.onChange = (fn) => subs.push(fn);
   A.save = (silent) => {
+    if (A.state && !A._noStamp) A.state.savedAt = new Date().toISOString();
     try { localStorage.setItem(KEY, JSON.stringify(A.state)); } catch (e) { console.warn('저장 실패(용량?)', e); }
     if (!silent) subs.forEach((f) => f());
+    if (A.onSaved && !A._noStamp) A.onSaved();
   };
+  A.saveQuiet = () => { A._noStamp = true; try { A.save(true); } finally { A._noStamp = false; } }; // 시세·환율 갱신: 사용자 입력이 아니므로 동기화 시각을 바꾸지 않음
   A.load = () => {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}

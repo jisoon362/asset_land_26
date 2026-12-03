@@ -273,6 +273,9 @@
       ${card('· 은행', `<textarea data-lines="banks" rows="6">${esc(s.banks.join('\n'))}</textarea>`)}
       ${card('· 섹터', `<textarea data-lines="sectors" rows="6">${esc(s.sectors.join('\n'))}</textarea>`)}
     </div>
+    ${card('· 어디서든 이어쓰기 (자동 동기화)', `<p class="note">휴대폰·PC 어디서 입력해도 같은 데이터가 보이도록, <b>내 GitHub 계정의 비공개 Gist</b>에 자동 저장해요. 다른 사람에게는 보이지 않아요.</p>
+      ${A.sync.cfg().token ? `<p class="note syncst">${esc(A.sync.status || '☁ 연결됨')}</p><div class="bar-actions"><button class="btn" data-act="syncnow">지금 동기화</button><button class="btn ghost" data-act="syncoff">이 기기 연결 해제</button></div>` : `<ol class="note" style="line-height:1.9;padding-left:18px"><li>github.com → 우측 상단 프로필 → Settings → Developer settings → Personal access tokens → <b>Tokens (classic)</b> → Generate new token (classic)</li><li>이름은 아무거나, 만료는 "No expiration", 권한은 <b>gist</b> 하나만 체크</li><li>만들어진 토큰(ghp_...)을 아래에 붙여넣고 연결</li><li>다른 기기에서도 <b>같은 토큰</b>을 한 번만 넣으면 데이터가 자동으로 따라와요</li></ol>
+      <div class="bar-actions"><input type="password" id="synctoken" placeholder="ghp_..." style="min-width:260px"><button class="btn" data-act="syncon">연결</button></div><p class="note">토큰은 이 기기 브라우저에만 저장돼요. gist 권한만 있어서 저장소 코드에는 접근하지 못해요.</p>`}`)}
     ${card('· 데이터 관리', `<p class="note">입력한 데이터는 <b>이 브라우저(localStorage)</b>에만 저장돼요. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 꼭 내보내기 하세요.</p>
       <div class="bar-actions"><button class="btn" data-act="export">⬇ 내보내기(JSON)</button><label class="btn ghost">⬆ 가져오기<input type="file" id="imp" accept=".json" hidden></label><button class="btn ghost" data-act="sample">예시 데이터 불러오기</button><button class="btn danger" data-act="clear">전체 비우기</button></div>
       <label class="row">앱 이름 <input type="text" data-set="title" value="${esc(s.title)}"></label>`)}`;
@@ -478,6 +481,9 @@
       A.save(true); render();
     }
     else if (act === 'sortStocks') { st.stocks.sort((a, b) => (a.date < b.date ? 1 : -1)); A.save(true); render(); }
+    else if (act === 'syncon') { const v = ($('#synctoken') || {}).value || ''; if (v.trim()) A.sync.connect(v).then((ch) => ch && render()); }
+    else if (act === 'syncoff') { if (confirm('이 기기의 연결만 해제할까요? (클라우드 데이터는 남아요)')) A.sync.disconnect(); }
+    else if (act === 'syncnow') { A.sync.status = '동기화 중…'; A.sync.run(true).then(() => render()); }
     else if (act === 'refresh') doRefresh();
     else if (act === 'copyTickers') { const j = A.tickersJson(); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(() => alert('복사했어요. 저장소의 data/tickers.json 에 붙여넣고 커밋하세요.')).catch(() => prompt('아래 내용을 data/tickers.json 에 붙여넣으세요', j)); }
     else if (act === 'export') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' })); a.download = `assetland-${A.today()}.json`; a.click(); }
@@ -501,6 +507,7 @@
 
   /* ---------- 시작 ---------- */
   A.load(); render();
+  A.sync.run(false).then((ch) => { if (ch) render(); });
   (async () => {
     const ok = await A.loadMarketJson();
     if (ok) { status = 'market.json 반영'; render(); }

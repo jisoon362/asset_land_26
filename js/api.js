@@ -82,7 +82,7 @@
       }
       if (j.fxHist) A.state.fxHist = j.fxHist;
       A.state.updated = j.updated;
-      A.save(true);
+      A.saveQuiet();
       return n > 0 || !!j.fx;
     } catch (e) { return false; }
   };
@@ -102,7 +102,7 @@
       if (r) m.rate = +(rates.KRW / r).toFixed(4);
     });
     A.state.fxUpdated = new Date().toISOString();
-    A.save(true);
+    A.saveQuiet();
     return true;
   };
 
@@ -127,7 +127,7 @@
       } else fails++;
     }
     if (ok) A.state.updated = new Date().toISOString();
-    A.save(true);
+    A.saveQuiet();
     return { ok, total: hs.length };
   };
 
