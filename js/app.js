@@ -6,7 +6,7 @@
     (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })());
   const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(A.ui)); } catch (e) {} };
 
-  const TABS = [['dash', '📊 대시보드'], ['book', '🧾 가계부'], ['check', '🎯 점검'], ['snaps', '📦 보유잔고'], ['cash', '💰 입출금'], ['settings', '⚙️ 설정']];
+  const TABS = [['dash', '📊 대시보드'], ['book', '🧾 가계부'], ['check', '🎯 점검'], ['snaps', '📈 주식'], ['cash', '💰 입출금'], ['settings', '⚙️ 설정']];
   if (!TABS.some(([k]) => k === A.ui.tab)) A.ui.tab = 'dash';
   if (!TABS.some(([k]) => k === A.ui.tab)) A.ui.tab = 'dash';
   let status = '', busy = false;
@@ -14,12 +14,17 @@
   /* ---------- 작은 UI 헬퍼 ---------- */
   const optList = (list, cur) => { const l = list.slice(); if (cur && !l.includes(cur)) l.unshift(cur); return l; };
   const selectUi = (key, opts, cur) => `<select data-ui="${key}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const MONEYK = ['amt', 'amount', 'income', 'paidTotal', 'paidYear', 'limitYear', 'limitTotal', 'limitNow', 'taxFree', 'avg', 'price', 'prev', 'monthly'];
   const cell = (n, id, k, t, val, o = {}) => {
     const base = `data-n="${n}" data-id="${id}" data-k="${k}" data-t="${t}"`;
     if (t === 'select') return `<select ${base}>${optList(o.options, val).map((x) => `<option${x === val ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
     if (t === 'check') return `<input type="checkbox" ${base}${val ? ' checked' : ''}>`;
     if (t === 'date') return `<input type="date" ${base} value="${esc(val)}">`;
-    if (t === 'number') return `<input type="text" inputmode="decimal" ${base} value="${val === '' || val == null ? '' : esc(val)}" placeholder="${esc(o.ph || '')}" class="num">`;
+    if (t === 'number') {
+      const money = o.money ?? (MONEYK.includes(k) || String(k).startsWith('v:') || n === 'realizedManual');
+      const shown = val === '' || val == null ? '' : money && Number.isFinite(Number(val)) ? Number(val).toLocaleString('ko-KR', { maximumFractionDigits: 6 }) : val;
+      return `<input type="text" inputmode="decimal" ${base}${money ? ' data-money="1"' : ''} value="${esc(shown)}" placeholder="${esc(o.ph || '')}" class="num">`;
+    }
     return `<input type="text" ${base} value="${esc(val)}"${o.list ? ` list="${o.list}"` : ''} placeholder="${esc(o.ph || '')}">`;
   };
   const delBtn = (n, id) => `<button class="x" data-act="del" data-n="${n}" data-id="${id}" title="삭제">✕</button>`;
@@ -43,7 +48,7 @@
 
     // 현금 / 예적금
     const cash = A.balanceAt(t).per.slice().sort((a, b) => b.balanceK - a.balanceK).slice(0, 10);
-    const cashT = cash.length ? `<table class="t"><thead><tr><th>계좌</th><th>은행</th><th class="r">금리</th><th class="r">잔액</th></tr></thead><tbody>${cash.map((c) => `<tr><td>${esc(c.name)}${c.memo ? `<small>${esc(c.memo)}</small>` : ''}</td><td>${esc(c.bank)}</td><td class="r">${A.num(c.rate) ? A.num(c.rate).toFixed(1) + '%' : '<span class="mute">–</span>'}</td><td class="r">${c.currency === 'KRW' ? A.n0(c.balance) + '원' : A.curInfo(c.currency).symbol + A.n2(c.balance)}</td></tr>`).join('')}</tbody></table>${(() => { const all = A.balanceAt(t).per; const yr = all.reduce((x, c) => x + c.balanceK * A.num(c.rate) / 100, 0); const nr = all.filter((c) => c.balanceK > 0 && !A.num(c.rate)).length; return yr ? `<p class="note">세전 예상 이자 연 <b>${A.n0(yr)}원</b> (월 약 ${A.n0(yr / 12)}원) · 평균 ${((yr / (all.reduce((x, c) => x + c.balanceK, 0) || 1)) * 100).toFixed(2)}%${nr ? ` · 금리 미입력 ${nr}곳 제외` : ''}</p>` : ''; })()}` : '<div class="empty">입출금 탭에서 계좌를 추가하세요</div>';
+    const cashT = cash.length ? `<table class="t"><thead><tr><th>계좌</th><th class="r">금리</th><th class="r">잔액</th></tr></thead><tbody>${cash.map((c) => `<tr><td>${esc(c.name)}${c.memo ? `<small>${esc(c.memo)}</small>` : ''}</td><td class="r">${A.num(c.rate) ? A.num(c.rate).toFixed(1) + '%' : '<span class="mute">–</span>'}</td><td class="r">${c.currency === 'KRW' ? A.n0(c.balance) + '원' : A.curInfo(c.currency).symbol + A.n2(c.balance)}</td></tr>`).join('')}</tbody></table>${(() => { const all = A.balanceAt(t).per; const yr = all.reduce((x, c) => x + c.balanceK * A.num(c.rate) / 100, 0); const nr = all.filter((c) => c.balanceK > 0 && !A.num(c.rate)).length; return yr ? `<p class="note">세전 예상 이자 연 <b>${A.n0(yr)}원</b> (월 약 ${A.n0(yr / 12)}원) · 평균 ${((yr / (all.reduce((x, c) => x + c.balanceK, 0) || 1)) * 100).toFixed(2)}%${nr ? ` · 금리 미입력 ${nr}곳 제외` : ''}</p>` : ''; })()}` : '<div class="empty">입출금 탭에서 계좌를 추가하세요</div>';
     const sav = A.state.savings.filter((p) => p.start && p.start <= t && A.savingCalc(p).maturity > t)
       .map((p) => ({ p, c: A.savingCalc(p) })).sort((a, b) => (a.c.maturity < b.c.maturity ? -1 : 1)).slice(0, 10);
     const savT = sav.length ? `<table class="t"><thead><tr><th>구분</th><th>은행</th><th>만기일</th><th class="r">D-day</th><th class="r">이율</th><th class="r">만기해지금액</th></tr></thead><tbody>${sav.map(({ p, c }) => `<tr><td>${esc(p.type)}</td><td>${esc(p.bank)}</td><td>${c.maturity}</td><td class="r">D-${A.diffDays(c.maturity, t)}</td><td class="r">${A.num(p.rate).toFixed(2)}%</td><td class="r">${A.n0(c.afterK)}원</td></tr>`).join('')}</tbody></table>` : '<div class="empty">진행 중인 예적금이 없어요</div>';
@@ -126,7 +131,7 @@
     const rows = sn.items.map((r) => {
       const q = A.priceOf(r.code) || {};
       return `<tr data-n="snapitems" data-id="${r.id}">
-      <td>${cell('snapitems', r.id, 'broker', 'select', r.broker, { options: s.brokers })}</td>
+      <td>${cell('snapitems', r.id, 'broker', 'text', r.broker, { list: 'dl-brokers', ph: '증권사' })}</td>
       <td>${cell('snapitems', r.id, 'name', 'text', r.name, { list: 'dl-names' })}</td>
       <td>${cell('snapitems', r.id, 'code', 'text', r.code, { ph: 'AAPL / 005930' })}</td>
       <td>${cell('snapitems', r.id, 'market', 'select', r.market, { options: s.markets.map((m) => m.market) })}</td>
@@ -138,7 +143,7 @@
       <td class="comp r" data-ci="0"></td><td class="comp r" data-ci="1"></td><td class="comp r" data-ci="2"></td><td>${delBtn('snapitems', r.id)}</td></tr>`;
     }).join('');
     const names = [...new Set([...st.stocks, ...st.snaps.flatMap((x) => x.items)].filter((x) => x.name).map((x) => x.name))];
-    return `${hint}${top}<datalist id="dl-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dl-sectors">${s.sectors.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    return `${hint}${top}<datalist id="dl-brokers">${[...new Set([...s.brokers, ...st.snaps.flatMap((x) => x.items.map((i) => i.broker))].filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dl-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist><datalist id="dl-sectors">${s.sectors.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
       <div class="bar-actions"><button class="btn" data-act="add" data-n="snapitems">＋ 종목 추가</button></div>
       <div class="scroll"><table class="t edit"><thead><tr><th>증권사</th><th>종목명</th><th>코드</th><th>시장</th><th>섹터</th><th>보유수량</th><th>매입단가(현지)</th><th>평균환율</th><th>현재가</th><th class="r">매입금액(원)</th><th class="r">평가금액(원)</th><th class="r">수익률</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${rows ? '' : '<div class="empty">종목을 추가해 보세요</div>'}`;
   }
@@ -164,7 +169,7 @@
     const nNeed = all.filter(need).length;
     const nDiv = all.filter(isDiv).length;
     const divs = A.dividendsByYear();
-    const hint = `<p class="note">${A.hasSnaps() ? '<b>보유 종목은 「보유잔고」 탭 기준</b>이에요. 여기서는 <b>배당·분배금과 매도 실현손익</b> 기록용으로 쓰세요. ' : ''}매수·매도·배당 내역을 입력하세요. 수량은 항상 <b>양수</b>로 입력하고 <b>매매구분</b>으로 구분합니다. <b>거래금액</b>만 알면 수량을 넣을 때 단가가 자동 계산돼요. 환율은 비워두면 자동 적용(국내는 1).</p>`;
+    const hint = `<p class="note">${A.hasSnaps() ? '<b>보유 종목은 「주식」 탭 기준</b>이에요. 여기서는 <b>배당·분배금과 매도 실현손익</b> 기록용으로 쓰세요. ' : ''}매수·매도·배당 내역을 입력하세요. 수량은 항상 <b>양수</b>로 입력하고 <b>매매구분</b>으로 구분합니다. <b>거래금액</b>만 알면 수량을 넣을 때 단가가 자동 계산돼요. 환율은 비워두면 자동 적용(국내는 1).</p>`;
     const chips = `<div class="chips">${[['trade', `매수·매도 ${all.length - nDiv}`], ['all', '전체']].map(([k, l]) => `<button class="chip${sv === k ? ' on' : ''}" data-act="sview" data-v="${k}">${l}</button>`).join('')}</div>`;
     const banner = nNeed ? `<div class="banner">⚠️ 수량이 비어 있는 거래 <b>${nNeed}건</b> — 수량을 넣어야 보유 종목·손익에 반영돼요. (노란 줄 표시)</div>` : '';
     const divBox = sv === 'div' && nDiv ? `<div class="sumbox" style="margin:0 0 12px">${Object.keys(divs).sort().reverse().map((y) => `<div><small>${y}년 배당·분배금</small><b class="up">${A.n0(divs[y])}원</b></div>`).join('')}</div>` : '';
@@ -228,12 +233,12 @@
 
   function cashView() {
     const s = A.state.settings, accs = A.state.accounts;
-    const accRows = accs.map((a) => `<tr data-n="accounts" data-id="${a.id}"><td>${cell('accounts', a.id, 'name', 'text', a.name)}</td><td>${cell('accounts', a.id, 'bank', 'select', a.bank, { options: s.banks })}</td><td>${cell('accounts', a.id, 'currency', 'select', a.currency, { options: s.markets.map((m) => m.currency) })}</td><td>${cell('accounts', a.id, 'rate', 'number', a.rate ?? '', { ph: '연 %' })}</td><td>${cell('accounts', a.id, 'memo', 'text', a.memo ?? '', { ph: '우대조건·메모' })}</td><td>${delBtn('accounts', a.id)}</td></tr>`).join('');
+    const accRows = accs.map((a) => `<tr data-n="accounts" data-id="${a.id}"><td>${cell('accounts', a.id, 'name', 'text', a.name)}</td>${A.ui.showBank ? `<td>${cell('accounts', a.id, 'bank', 'select', a.bank, { options: s.banks })}</td>` : ''}<td>${cell('accounts', a.id, 'rate', 'number', a.rate ?? '', { ph: '연 %' })}</td><td>${cell('accounts', a.id, 'memo', 'text', a.memo ?? '', { ph: '우대조건·메모' })}</td><td>${delBtn('accounts', a.id)}</td></tr>`).join('');
     const bals = A.state.balances.slice().sort((a, b) => (a.date < b.date ? 1 : -1));
     const balRows = bals.map((b) => `<tr data-n="balances" data-id="${b.id}"><td>${cell('balances', b.id, 'date', 'date', b.date)}</td>${accs.map((a) => `<td>${cell('balances', b.id, 'v:' + a.id, 'number', b.values[a.id] ?? '')}</td>`).join('')}<td class="comp r" data-ci="0"></td><td>${delBtn('balances', b.id)}</td></tr>`).join('');
-    return `${card('· 계좌', `<div class="bar-actions"><button class="btn" data-act="add" data-n="accounts">＋ 계좌 추가</button></div><table class="t edit"><thead><tr><th>계좌명</th><th>은행</th><th>통화</th><th>금리(연%)</th><th>메모</th><th></th></tr></thead><tbody>${accRows}</tbody></table>`)}
+    return `${card('· 계좌', `<div class="bar-actions"><button class="btn" data-act="add" data-n="accounts">＋ 계좌 추가</button><button class="btn ghost" data-act="togBank">🏦 은행 ${A.ui.showBank ? '숨기기' : '보기'}</button></div><table class="t edit"><thead><tr><th>계좌명</th>${A.ui.showBank ? '<th>은행</th>' : ''}<th>금리(연%)</th><th>메모</th><th></th></tr></thead><tbody>${accRows}</tbody></table>`)}
       ${card('· 잔액 기록 (날짜별 스냅샷)', `<p class="note">월말(또는 원하는 날짜)의 잔액을 기록하세요. 각 날짜 기준 가장 최근 기록이 자산 추이에 반영돼요. 외화 계좌는 현재 환율로 환산합니다.</p><div class="bar-actions"><button class="btn" data-act="add" data-n="balances">＋ 오늘 잔액 기록</button></div>
-      <div class="scroll"><table class="t edit"><thead><tr><th>날짜</th>${accs.map((a) => `<th>${esc(a.name)}<small>${esc(a.currency)}</small></th>`).join('')}<th class="r">합계(원)</th><th></th></tr></thead><tbody>${balRows}</tbody></table></div>${balRows ? '' : '<div class="empty">잔액을 기록해 보세요</div>'}`)}`;
+      <div class="scroll"><table class="t edit"><thead><tr><th>날짜</th>${accs.map((a) => `<th>${esc(a.name)}</th>`).join('')}<th class="r">합계(원)</th><th></th></tr></thead><tbody>${balRows}</tbody></table></div>${balRows ? '' : '<div class="empty">잔액을 기록해 보세요</div>'}`)}`;
   }
   function cashComp() {
     const o = {};
@@ -291,7 +296,7 @@
 
   function bookView() {
     const B = A.state.settings.budget, X = A.state.xfers, P = A.state.plans, M = A.state.spent;
-    const income = A.num(B.income), W = (n) => Math.round(n / 1e4 * 10) / 10 + '만원';
+    const income = A.num(B.income), W = (n) => A.n0(n) + '원';
     const mo = (p) => A.num(p.amt) / (p.per === '년' ? 12 : 1);
     const sum = (l, f) => l.reduce((s, x) => s + f(x), 0);
     const saveX = sum(X.filter((x) => x.use === '저축·투자'), (x) => A.num(x.amt)), spendX = sum(X.filter((x) => x.use !== '저축·투자'), (x) => A.num(x.amt));
@@ -311,7 +316,7 @@
     // 0) 이번 달 할 일
     const chk = [
       [M.some((r) => r.ym === curYm && tot(r) > 0), '🧾 이번 달 유동비 적기', '카드앱에서 항목별 합계만! (아래 1번 카드)', null],
-      [A.state.snaps.some((x) => inMonth(x.date)), '📦 보유잔고 갱신', '증권앱 잔고 화면대로 수량·평단가', 'snaps'],
+      [A.state.snaps.some((x) => inMonth(x.date)), '📈 주식 갱신', '증권앱 잔고 화면대로 수량·평단가', 'snaps'],
       [A.state.balances.some((x) => inMonth(x.date)), '💰 통장 잔액 갱신', '잔액만 새 숫자로', 'cash'],
       [A.state.deposits.some((x) => inMonth(x.date)), '🎯 이번 달 투자로 넣은 돈 적기', '월급에서 투자 계좌로 보낸 금액', 'check'],
     ];
@@ -343,17 +348,21 @@
     // 3) 비율 조정
     let c3;
     if (income && fb) {
-      const simMan = A.ui.simFlex !== undefined && A.ui.simFlex !== '' ? A.num(A.ui.simFlex) : (avg ? Math.ceil(avg * 1.05 / 1e4) : Math.round(fb / 1e4));
-      const newFb = simMan * 1e4, delta = fb - newFb, newSave = saveX + delta;
+      const simWon = A.ui.simFlex !== undefined && A.ui.simFlex !== '' ? A.num(A.ui.simFlex) : (avg ? Math.ceil(avg * 1.05 / 1e4) * 1e4 : fb);
+      const newFb = simWon, delta = fb - newFb, newSave = saveX + delta;
       const two = (label, s, f, x, r) => { const segs = [['저축·투자', s, '#ff6fa5'], ['고정비', f, '#6aa8ff'], ['유동비', x, '#b388ff'], ['남음', Math.max(0, r), '#ffd6e6']]; return `<div class="cmp"><b>${label}</b><div class="stackbar">${segs.map(([n, v, c]) => `<i style="width:${v / income * 100}%;background:${c}" title="${n}"></i>`).join('')}</div><small>저축·투자 ${Math.round(s / income * 100)}% · 고정비 ${Math.round(f / income * 100)}% · 유동비 ${Math.round(x / income * 100)}%</small></div>`; };
       let msg = '';
       if (avg) msg = avg < fb ? `평균 <b>${W(avg)}</b>만 쓰고 있어서 매달 <b class="up">${W(fb - avg)}</b> 여유가 있어요.` : `평균 <b>${W(avg)}</b>을 써서 매달 <b class="down">${W(avg - fb)}</b> 넘게 쓰고 있어요. 부족분은 다른 돈으로 메꾸고 있을 수 있어요.`;
       c3 = card('3️⃣ 비율 조정해 보기', `<p class="note">${msg || '유동비 기록이 쌓이면 추천 금액을 알려 드려요.'} 지금 생활비 이체는 <b>${W(fb)}</b>이에요.</p>
-        <label class="fld">생활비를 몇 만원으로 바꿔 볼까요? (만원) <input type="text" inputmode="numeric" class="num" data-ui="simFlex" value="${simMan}"></label>
+        <label class="fld">생활비를 얼마로 바꿔 볼까요? (원) <input type="text" inputmode="numeric" class="num" data-ui="simFlex" data-money="1" value="${A.n0(simWon)}"></label>
         ${two('지금', saveX, fixedMo, fb, income - saveX - fixedMo - fb)}${two('바꾸면', newSave, fixedMo, newFb, income - newSave - fixedMo - newFb)}
         <p class="note">${delta === 0 ? '지금과 같아요.' : delta > 0 ? `생활비를 <b>${W(delta)}</b> 줄이면 저축·투자가 월 <b class="up">${W(newSave)}</b>(${pc(newSave)})이 돼요 🌱` : `생활비를 <b>${W(-delta)}</b> 늘리면 저축·투자가 월 <b>${W(newSave)}</b>(${pc(newSave)})로 줄어요.`}</p>
         <p class="note">숫자는 계산용이에요. 실제 이체 금액은 아래 "월급날 자동이체"에서 바꿔요.</p>`);
     } else c3 = card('3️⃣ 비율 조정해 보기', '<div class="empty">월급과 생활비 이체를 아래에 입력하면 조정해 볼 수 있어요</div>');
+
+    // 3.5) 월별 한눈에
+    const mrow = withData.slice(0, 6).map((r) => { const rest = income - saveX - fixedMo - tot(r); return `<tr><td>${esc(r.ym)}</td><td class="r">${A.n0(tot(r))}</td><td class="r">${income ? Math.round(saveX / income * 100) + '%' : '–'}</td><td class="r"><b class="${rest < 0 ? 'down' : 'up'}">${A.n0(rest)}</b></td></tr>`; }).join('');
+    const c35 = card('📅 월별 한눈에', withData.length && income ? `<div class="scroll"><table class="t"><thead><tr><th>월</th><th class="r">유동비(원)</th><th class="r">저축률</th><th class="r">남은 돈(원)</th></tr></thead><tbody>${mrow}</tbody></table></div><p class="note">남은 돈 = 월급 − 저축·투자 − 고정비 − 그달 유동비예요. 저축·고정비는 지금 계획 기준이에요.</p>` : '<div class="empty">월급과 월별 유동비를 적으면 달마다의 흐름이 여기 모여요</div>');
 
     // 4) 월급 흐름 / 이체 / 계좌별 (접어 둠)
     const segs = [['저축·투자', saveX, '#ff6fa5'], ['고정비', fixedMo, '#6aa8ff'], ['유동비 계획', flexMo, '#b388ff'], ['남은 돈', Math.max(0, income - saveX - fixedMo - flexMo), '#ffd6e6']];
@@ -361,7 +370,7 @@
     const c4 = fold('💗 월급 흐름', `<div class="bkrow"><label class="fld nm">월급(원) ${cell('budget', 'b', 'income', 'number', B.income, { ph: '2500000' })}</label><label class="fld nm">월급 받는 계좌 ${cell('budget', 'b', 'acct', 'text', B.acct, { list: 'acctlist' })}</label></div>
       ${income ? `<div class="stackbar">${segs.map(([n, v, c]) => `<i style="width:${v / base * 100}%;background:${c}" title="${n}"></i>`).join('')}</div><div class="lg2">${segs.map(([n, v, c]) => `<span><i style="background:${c}"></i>${n} <b>${W(v)}</b> ${pc(v)}</span>`).join('')}</div><p class="note">저축·투자는 월급의 <b>${pc(saveX)}</b>예요. <b class="${free < 0 ? 'down' : 'up'}">${free < 0 ? '약 ' + W(-free) + ' 부족해요' : '약 ' + W(free) + ' 남아요'}</b>.</p>` : '<div class="empty">월급을 입력하면 흐름이 보여요</div>'}`);
     const xr = X.map((x) => `<div class="bkrow" data-n="xfers" data-id="${x.id}"><span class="nm">${cell('xfers', x.id, 'name', 'text', x.name, { ph: '이름' })}</span><span class="am">${cell('xfers', x.id, 'amt', 'number', x.amt, { ph: '금액' })}</span><span class="ac">${cell('xfers', x.id, 'to', 'text', x.to, { ph: '받는 계좌', list: 'acctlist' })}</span><span class="ac">${cell('xfers', x.id, 'use', 'select', x.use, { options: ['저축·투자', '쓸 돈'] })}</span>${delBtn('xfers', x.id)}</div>`).join('');
-    const c5 = fold(`🏦 월급날 자동이체 (매월 ${esc(B.day)}일)`, `<p class="note">어느 계좌로 얼마를 보내는지 적어요. <b>저축·투자</b>는 모으는 돈, <b>쓸 돈</b>은 그 계좌에서 쓰는 돈이에요.</p>${xr}<div class="bar-actions"><button class="btn" data-act="add" data-n="xfers">＋ 이체 추가</button></div><p class="note">이체 합계 <b>${W(saveX + spendX)}</b> · 월급 계좌에 남는 돈 <b class="${left < 0 ? 'down' : ''}">${W(left)}</b></p>`);
+    const c5 = fold(`🏦 월급날 자동이체 (매월 ${esc(B.day)}일)`, `<p class="note">어느 계좌로 얼마를 보내는지 적어요. <b>저축·투자</b>는 모으는 돈, <b>쓸 돈</b>은 그 계좌에서 쓰는 돈이에요.</p>${xr || '<div class="empty">아직 비어 있어요. 설정 → 가져오기에서 assetland-budget.json을 불러오면 채워져요</div>'}<div class="bar-actions"><button class="btn" data-act="add" data-n="xfers">＋ 이체 추가</button></div><p class="note">이체 합계 <b>${W(saveX + spendX)}</b> · 월급 계좌에 남는 돈 <b class="${left < 0 ? 'down' : ''}">${W(left)}</b></p>`, true);
     const names = []; const addN = (n) => { n = nm0(n); if (!names.includes(n)) names.push(n); return n; };
     addN(B.acct); X.filter((x) => x.use !== '저축·투자').forEach((x) => addN(x.to)); P.forEach((p) => addN(p.acct));
     const blocks = names.map((nm) => {
@@ -372,7 +381,7 @@
     }).join('');
     const c6 = fold('🗂 계좌별 계획 (어디서 무엇을 쓸까)', `<p class="note">계좌마다 들어오는 돈과 쓸 계획을 비교해요. 부족하면 빨간색이에요. <b>고정</b>=매달 정해진 지출, <b>유동</b>=외식·쇼핑처럼 달라지는 지출(여기 만든 유동 항목이 1번 카드 입력칸이 돼요). 연초에 미리 낸 연간 결제는 적지 않아도 돼요.</p>${blocks}
       <datalist id="acctlist">${[...new Set([...A.state.accounts.map((a) => a.name), ...names.filter((n) => n !== NONE)])].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`);
-    return c0 + c1 + c2 + c3 + c4 + c5 + c6;
+    return c0 + c1 + c2 + c3 + c35 + c5 + c4 + c6;
   }
 
   /* ---------- 점검 (목표 비중 · 원금 대비 수익 · ISA 한도) ---------- */
@@ -380,7 +389,7 @@
     const t = A.today(), now = A.summaryAt(t), s = A.state.settings, tg = s.targets;
 
     const yr = String(new Date().getFullYear()), RMs = s.realizedManual = s.realizedManual || {};
-    const c0 = card('· 한 달에 한 번만 하면 되는 점검', `<ol class="note" style="line-height:1.9;padding-left:18px"><li><b>📦 보유잔고</b> 탭 → "새 잔고 기록(오늘)" → 증권앱 잔고 화면대로 수량·평단가 고치기</li><li><b>💰 입출금</b> 탭 → "오늘 잔액 기록" → 통장 잔액만 고치기</li><li>아래 <b>올해 실현손익</b> 한 칸 고치기 (증권앱 "기간손익/실현손익"에서 올해 숫자 한 개)</li><li>이번 달에 내 돈을 더 넣었다면 아래 "내가 넣은 돈"에 한 줄 추가</li></ol>
+    const c0 = card('· 한 달에 한 번만 하면 되는 점검', `<ol class="note" style="line-height:1.9;padding-left:18px"><li><b>📈 주식</b> 탭 → "새 잔고 기록(오늘)" → 증권앱 잔고 화면대로 수량·평단가 고치기</li><li><b>💰 입출금</b> 탭 → "오늘 잔액 기록" → 통장 잔액만 고치기</li><li>아래 <b>올해 실현손익</b> 한 칸 고치기 (증권앱 "기간손익/실현손익"에서 올해 숫자 한 개)</li><li>이번 달에 내 돈을 더 넣었다면 아래 "내가 넣은 돈"에 한 줄 추가</li></ol>
       <label class="fld">${yr}년 실현손익(원) — 판 주식으로 확정된 손익, 증권앱의 "기간손익"에서 확인 ${cell('realizedManual', 'r', yr, 'number', RMs[yr] ?? '', { ph: '예: 123000 / -50000' })}</label>`);
     const items = [['주식', now.stk], ['현금', now.cash]];
     const tot = now.total || 1, tsum = items.reduce((x, [k]) => x + A.num(tg[k]), 0);
@@ -403,17 +412,14 @@
       <div class="bar-actions"><button class="btn" data-act="add" data-n="deposits">＋ 입출금 기록</button></div>
       ${dr ? `<table class="t edit"><thead><tr><th>날짜</th><th>금액(원)</th><th>메모</th><th></th></tr></thead><tbody>${dr}</tbody></table>` : ''}`);
 
-    const I = s.isa, lim = A.num(I.limitTotal), limY = A.num(I.limitYear), pt = A.num(I.paidTotal), py = A.num(I.paidYear), limN = A.num(I.limitNow) || limY;
-    const bar = (v, m) => `<div class="meter"><i style="width:${m ? Math.min(100, v / m * 100) : 0}%"></i></div>`;
-    const isaDiv = A.state.stocks.filter((x) => x.side === '배당' && /ISA/.test(x.broker || '')).reduce((x, r) => x + A.num(r.price), 0);
-    const c3 = card('· ISA 세금 한도', `<p class="note">ISA는 <b>세금 혜택(비과세)</b>을 받는 대신 <b>넣을 수 있는 돈에 한도</b>가 있어요. 아래 숫자는 <b>현재 세법</b> 기준 기본값이고, 2026년 세제개편안(한도 상향 등)은 확정 전이라 바뀌면 직접 고쳐 주세요.</p>
-      <div class="grid2" style="margin-bottom:8px"><label class="fld">계좌 유형 ${cell('isa', 'i', 'type', 'select', I.type, { options: ['일반형', '서민형', '농어민형'] })}</label><label class="fld">가입일 ${cell('isa', 'i', 'open', 'date', I.open)}</label><label class="fld">만기일 ${cell('isa', 'i', 'end', 'date', I.end || '')}</label>
-      <label class="fld">올해 입금한 돈(원, 참고) ${cell('isa', 'i', 'paidYear', 'number', I.paidYear)}</label><label class="fld">지금까지 넣은 돈(납입원금, 원) ${cell('isa', 'i', 'paidTotal', 'number', I.paidTotal)}</label>
-      <label class="fld">지금 입금 가능 최대 한도(원) — 앱 "최대 한도" ${cell('isa', 'i', 'limitNow', 'number', I.limitNow)}</label><label class="fld">연 납입 한도(원) ${cell('isa', 'i', 'limitYear', 'number', I.limitYear)}</label><label class="fld">총 납입 한도(원) ${cell('isa', 'i', 'limitTotal', 'number', I.limitTotal)}</label>
-      <label class="fld">비과세 한도(순이익, 원) ${cell('isa', 'i', 'taxFree', 'number', I.taxFree)}</label></div>
-      <p class="note">지금 입금 가능 한도 ${A.n0(pt)} / ${A.n0(limN)}원 ${bar(pt, limN)} 더 넣을 수 있는 돈 <b>${A.n0(Math.max(0, limN - pt))}원</b><small>미리 안 쓴 연 한도는 다음 해로 넘어가요(이월). 그래서 가입 후 해가 지날수록 한도가 연 2천만원씩 늘어요.</small></p>
-      <p class="note">평생 한도: 총 납입 ${A.n0(pt)} / ${A.n0(lim)}원 ${bar(pt, lim)} 남은 한도 <b>${A.n0(Math.max(0, lim - pt))}원</b></p>
-      <p class="note">${I.end ? `만기까지 D-${Math.max(0, A.diffDays(I.end, t))}일 · ` : ''}평가이익은 팔기 전까지 세금 계산이 안 돼요. 만기 때 순이익이 비과세 한도 <b>${A.n0(A.num(I.taxFree))}원</b>까지는 세금이 없고, 넘는 부분은 약 9.9% 분리과세예요.</p>`);
+    const I = s.isa, lim = A.num(I.limitNow) || A.num(I.limitYear), pt = A.num(I.paidTotal);
+    const dot = (d) => String(d || '').replace(/-/g, '.');
+    const c3 = card('· ISA', `<div class="isa-line"><b>${esc(I.type)}</b>${I.open ? `<span>${dot(I.open)}${I.end ? ' ~ ' + dot(I.end) : ''}</span>` : ''}<span>비과세 ${A.n0(I.taxFree)}원</span></div>
+      <p class="isa-nums">넣은 돈 <b>${A.n0(pt)}원</b> / 한도 ${A.n0(lim)}원</p><div class="meter"><i style="width:${lim ? Math.min(100, pt / lim * 100) : 0}%"></i></div>
+      <p class="isa-nums">더 넣을 수 있는 돈 <b>${A.n0(Math.max(0, lim - pt))}원</b></p>
+      <details class="fold2"><summary>수정하기</summary><div class="grid2"><label class="fld">유형 ${cell('isa', 'i', 'type', 'select', I.type, { options: ['일반형', '서민형', '농어민형'] })}</label><label class="fld">비과세 한도(원) ${cell('isa', 'i', 'taxFree', 'number', I.taxFree)}</label>
+      <label class="fld">가입일 ${cell('isa', 'i', 'open', 'date', I.open)}</label><label class="fld">만기일 ${cell('isa', 'i', 'end', 'date', I.end || '')}</label>
+      <label class="fld">넣은 돈(납입원금, 원) ${cell('isa', 'i', 'paidTotal', 'number', I.paidTotal)}</label><label class="fld">최대 한도(원) · 앱 "최대 한도" ${cell('isa', 'i', 'limitNow', 'number', I.limitNow)}</label></div></details>`);
     return c0 + c1 + c2 + c3;
   }
 
@@ -477,6 +483,13 @@
     if (k === 'name') row.code = other.code; else row.name = other.name;
     row.market = other.market; row.sector = other.sector; return true;
   }
+
+  document.addEventListener('input', (e) => {
+    const el = e.target; if (!el.dataset || !el.dataset.money) return;
+    const raw = el.value.replace(/[^0-9.\-]/g, ''), neg = raw.startsWith('-'), parts = raw.replace(/-/g, '').split('.');
+    const ip = parts[0] ? Number(parts[0]).toLocaleString('ko-KR') : '';
+    el.value = (neg ? '-' : '') + ip + (parts.length > 1 ? '.' + parts.slice(1).join('') : '');
+  });
 
   document.addEventListener('change', (e) => {
     const el = e.target;
@@ -552,6 +565,7 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act, n = b.dataset.n, st = A.state;
     if (act === 'tab') { A.ui.tab = b.dataset.v; saveUi(); render(); window.scrollTo(0, 0); }
+    else if (act === 'togBank') { A.ui.showBank = !A.ui.showBank; saveUi(); render(); }
     else if (act === 'sview') { A.ui.sview = b.dataset.v; saveUi(); render(); }
     else if (act === 'market') { A.ui.market = b.dataset.v; saveUi(); render(); }
     else if (act === 'add') {
@@ -589,7 +603,7 @@
     else if (act === 'copyTickers') { const j = A.tickersJson(); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(() => alert('복사했어요. 저장소의 data/tickers.json 에 붙여넣고 커밋하세요.')).catch(() => prompt('아래 내용을 data/tickers.json 에 붙여넣으세요', j)); }
     else if (act === 'export') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' })); a.download = `assetland-${A.today()}.json`; a.click(); }
     else if (act === 'sample') { if (confirm('예시 데이터로 교체할까요? (현재 입력은 사라져요)')) { A.reset(A.sample()); render(); } }
-    else if (act === 'clear') { if (confirm('모든 데이터를 비울까요? 먼저 내보내기를 해 두면 안전해요.')) { const d = A.sample(); d.stocks = []; d.savings = []; d.accounts = []; d.balances = []; d.insurance = []; d.prices = {}; A.reset(d); render(); } }
+    else if (act === 'clear') { if (confirm('모든 데이터를 비울까요? 먼저 내보내기를 해 두면 안전해요.')) { const d = A.sample(); d.stocks = []; d.savings = []; d.accounts = []; d.balances = []; d.insurance = []; d.snaps = []; d.deposits = []; d.xfers = []; d.plans = []; d.spent = []; d.prices = {}; A.reset(d); render(); } }
   });
 
   async function doRefresh(quiet) {
