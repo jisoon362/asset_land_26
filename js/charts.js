@@ -1,7 +1,7 @@
 /* 자산랜드 charts: 의존성 없는 SVG 차트 */
 (function () {
   const A = window.A;
-  const C = A.COLORS = ['#3182F6', '#d5ff00', '#9f2cf5', '#f44bbd', '#00d000', '#F24553', '#ff9f1c', '#2ec4b6', '#8f8f8f'];
+  const C = A.COLORS = ['#6aa8ff', '#ff6fa5', '#b388ff', '#ffb36b', '#7ed6a8', '#ee4259', '#ffd166', '#5ec8d8', '#c9a9b8'];
 
   const niceMax = (v) => {
     if (v <= 0) return 1;
@@ -93,7 +93,7 @@
   };
 
   /* 스파크라인 (가격 선 / 거래량 막대) */
-  A.spark = (vals, { color = '#d5ff00', type = 'line', w = 120, h = 30 } = {}) => {
+  A.spark = (vals, { color = '#ff6fa5', type = 'line', w = 120, h = 30 } = {}) => {
     vals = vals.filter((v) => v != null);
     if (vals.length < 2) return '<span class="mute">–</span>';
     const mx = Math.max(...vals), mn = type === 'bar' ? 0 : Math.min(...vals), rg = mx - mn || 1;

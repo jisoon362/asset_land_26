@@ -132,6 +132,10 @@
     A.state.prices = A.state.prices || {};
     A.state.fxHist = A.state.fxHist || {};
     A.state.deposits = A.state.deposits || [];
+    A.state.xfers = A.state.xfers || [];
+    A.state.plans = A.state.plans || [];
+    A.state.spent = A.state.spent || [];
+    A.state.settings.budget = Object.assign({ income: '', acct: '월급통장', day: 17 }, A.state.settings.budget);
     const st0 = A.state.settings;
     st0.targets = Object.assign({ 주식: '', 현금: '', 예적금: '', 보험: '' }, st0.targets);
     st0.isa = Object.assign({ type: '일반형', open: '', paidTotal: '', paidYear: '', limitYear: 20000000, limitNow: 40000000, limitTotal: 100000000, taxFree: 2000000 }, st0.isa);
@@ -368,9 +372,9 @@
       let at = A.monthEnd(d); if (at > end) at = end;
       if (at < startM && pts.length === 0 && A.monthEnd(d) < startM) { d = A.addMonths(d, 1); continue; }
       const cash = A.balanceAt(at).sum;
-      const sav = A.state.savings.reduce((s, p) => s + A.savingValueAt(p, at), 0);
+      const sav = 0; // 예적금·보험 기능은 사용하지 않음
       const stk = A.stocksAt(at, processed).value;
-      const ins = A.insuranceAt(at);
+      const ins = 0;
       pts.push({ date: at, cash, sav, stk, ins, total: cash + sav + stk + ins });
       if (at >= end) break;
       d = A.addMonths(d, 1);
@@ -405,9 +409,9 @@
   A.summaryAt = (date) => {
     const processed = A.processTrades(A.state.stocks.filter((t) => t.code));
     const cash = A.balanceAt(date).sum;
-    const sav = A.state.savings.reduce((s, p) => s + A.savingValueAt(p, date), 0);
+    const sav = 0;
     const stk = A.stocksAt(date, processed).value;
-    const ins = A.insuranceAt(date);
+    const ins = 0;
     return { cash, sav, stk, ins, total: cash + sav + stk + ins };
   };
 })();
