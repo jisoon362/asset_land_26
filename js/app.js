@@ -6,7 +6,7 @@
     (() => { try { return JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) { return {}; } })());
   const saveUi = () => { try { localStorage.setItem(UIKEY, JSON.stringify(A.ui)); } catch (e) {} };
 
-  const TABS = [['dash', '📊 대시보드'], ['book', '🧾 가계부'], ['check', '🎯 점검'], ['snaps', '📈 주식'], ['cash', '💰 입출금'], ['settings', '⚙️ 설정']];
+  const TABS = [['dash', '대시보드'], ['book', '가계부'], ['snaps', '주식'], ['cash', '입출금'], ['check', '점검'], ['settings', '설정']];
   if (!TABS.some(([k]) => k === A.ui.tab)) A.ui.tab = 'dash';
   if (!TABS.some(([k]) => k === A.ui.tab)) A.ui.tab = 'dash';
   let status = '', busy = false;
@@ -317,7 +317,7 @@
       [A.state.deposits.some((x) => inMonth(x.date)), '🎯 이번 달 투자로 넣은 돈 적기', '월급에서 투자 계좌로 보낸 금액', 'check'],
     ];
     const done = chk.filter((c) => c[0]).length;
-    const c0 = card('🌷 이번 달 할 일 ' + `<small style="display:inline">${done}/${chk.length} 완료</small>`, `<ul class="todo">${chk.map(([ok, t, d, tab], i) => `<li><span class="n${ok ? ' ok' : ''}">${ok ? '✓' : i + 1}</span><span class="t"><b>${t}</b><small>${d}</small></span>${tab ? `<button class="btn sm ghost" data-act="tab" data-v="${tab}">열기</button>` : ''}</li>`).join('')}</ul>
+    const c0 = card('🌷 이번 달 할 일 ' + `<small style="display:inline">${done}/${chk.length} 완료</small>`, `<ul class="todo">${chk.map(([ok, t, d, tab], i) => `<li><span class="n${ok ? ' ok' : ''}">${ok ? '✓' : i + 1}</span><span class="t"><b>${t}</b><small>${d}</small></span>${tab ? `<button class="btn sm ghost" data-act="tab" data-open="1" data-v="${tab}">열기</button>` : ''}</li>`).join('')}</ul>
       <p class="note">한 달에 한 번, 위 네 가지만 하면 끝이에요. 월급날(${esc(B.day)}일) 자동이체는 따로 챙길 필요 없어요 🌸</p>`);
 
     // 1) 월별 가계부 (월을 골라 적기)
@@ -451,12 +451,12 @@
     const y = window.scrollY;
     const s = A.state.settings;
     $('#app').innerHTML = `
+      <nav class="topnav">${TABS.map(([k, l]) => `<button class="tab${A.ui.tab === k ? ' on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</nav>
       <header class="top"><div class="brand"><span class="logo">🌸</span><h1>${esc(s.title)}</h1></div>
-        <nav>${TABS.map(([k, l]) => `<button class="tab${A.ui.tab === k ? ' on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</nav>
         <div class="sync"><button class="btn sm" data-act="refresh"${busy ? ' disabled' : ''}>${busy ? '불러오는 중…' : '🔄 시세 갱신'}</button><small>${esc(status || (A.state.updated ? '시세 ' + A.state.updated.slice(5, 16).replace('T', ' ') : '시세: 수동 입력값'))}</small></div>
       </header>
       <main id="main">${VIEWS[A.ui.tab]()}</main>
-      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요</footer>`;
+      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261204-0008</footer>`;
     applyComputed();
     if (A.ui.tab === 'dash') dashAfter();
     window.scrollTo(0, y);

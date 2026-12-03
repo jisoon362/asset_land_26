@@ -149,3 +149,17 @@ details.fold2{margin-top:10px}details.fold2>summary{cursor:pointer;color:var(--m
 .kpis.one{grid-template-columns:1fr}
 
 .monthnav{display:flex;gap:8px;align-items:center;margin:6px 0 10px}.monthnav select{flex:1;font-weight:700;text-align:center}
+
+/* 아코디언 메뉴 */
+.acc{margin:10px 0;scroll-margin-top:112px}
+.acc-h{width:100%;display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #fde1ec;border-radius:20px;padding:15px 18px;font-size:16px;font-weight:800;color:var(--ink);box-shadow:0 4px 14px #ff6fa51a;text-align:left}
+.acc-h i{font-style:normal;color:var(--lime)}
+.acc.open>.acc-h{background:var(--lime);color:#fff;border-color:var(--lime)}.acc.open>.acc-h i{color:#fff}
+.acc-b{margin-top:8px}
+
+/* 맨 위 한 줄 메뉴 */
+.topnav{display:flex;gap:2px;position:sticky;top:0;z-index:20;background:#fff3f7f2;backdrop-filter:blur(6px);padding:8px 0;border-bottom:1px solid var(--line)}
+.topnav .tab{flex:1 1 0;min-width:0;padding:9px 2px;font-size:14px;text-align:center;white-space:nowrap}
+.top{position:static;padding-top:12px}
+@media(max-width:420px){.topnav .tab{font-size:13px}}
+.btn{white-space:nowrap}
