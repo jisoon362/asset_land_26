@@ -77,7 +77,7 @@
     const years = [...new Set([...Object.keys(real), String(new Date().getFullYear())])].sort().reverse();
     const sumBox = `<div class="sumbox"><div><small>총 보유 현황 (KRW)</small><b>${A.n0(totEval)}원</b></div>
       <div><small>총 보유 수익</small><b class="${A.cls(totProf)}">${sign(totProf, '국내')} (${totCost ? A.pct(totProf / totCost) : '0%'})</b></div>
-      <div><small>매도 실현 손익 ${selectUi('year', years.map((y) => [y, y + '년']), A.ui.year)}</small><b class="${A.cls(real[A.ui.year] || 0)}">${sign(real[A.ui.year] || 0, '국내')}</b></div></div><p class="note">총 보유 수익 = 지금 평가금액 − 산 금액 (아직 안 판 이익) · 매도 실현 손익 = 팔아서 확정된 손익</p>`;
+</div><p class="note">총 보유 수익 = 지금 평가금액 − 산 금액 (아직 안 판 이익이에요)</p>`;
     const donutCard = card('· 종목별 주식 포트폴리오', '<div id="ch-donut"></div>' + sumBox);
 
     // 종목 리스트
@@ -87,7 +87,7 @@
     const sortSel = `${selectUi('sortBy', Object.keys(keyMap).map((x) => [x, x]), A.ui.sortBy)} ${selectUi('sortDir', [['desc', '내림차순 ▼'], ['asc', '오름차순 ▲']], A.ui.sortDir)}`;
     const rows = hs.map((x) => {
       const q = A.priceOf(x.code), hist = q && q.history ? q.history.filter((r) => r[0] >= A.addDays(A.today(), -A.ui.spark)) : [];
-      const sp = hist.length > 1 ? A.spark(hist.map((r) => r[1]), { color: '#ff6fa5' }) + A.spark(hist.map((r) => r[2]), { color: '#c9a9b8', type: 'bar' }) : '<span class="mute">시세 연결 시 표시</span>';
+      const sp = hist.length > 1 ? A.spark(hist.map((r) => r[1]), { color: '#2a7f5f' }) + A.spark(hist.map((r) => r[2]), { color: '#b5b09f', type: 'bar' }) : '<span class="mute">시세 연결 시 표시</span>';
       return `<tr>
         <td><b>${esc(x.name)}</b><small>${A.n0(x.qty)}주 · ${esc(x.code)}${x.hasPrice ? '' : ' · <em class="warn">시세없음</em>'}</small></td>
         <td class="r"><b class="${A.cls(x.profL)}">${A.pct(x.profPct)}</b><small class="${A.cls(x.profL)}">${sign(x.profL, x.market)}</small></td>
@@ -103,7 +103,7 @@
     const pts = A.assetSeries(+A.ui.period);
     const g = $('#ch-growth');
     if (g) {
-      const S = [['현금·적립', 'cash', '#6aa8ff'], ['주식', 'stk', '#b388ff']];
+      const S = [['현금·적립', 'cash', '#7aa6c2'], ['주식', 'stk', '#e0a43b']];
       A.lineChart(g, { xs: pts.map((p) => p.date), stacked: true, series: S.map(([name, k, color]) => ({ name, color, ys: pts.map((p) => p[k]) })) });
       $('#lg').innerHTML = S.map(([n, , c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
     }
@@ -286,7 +286,7 @@
 
 
   /* ---------- 가계부 (유동비 패턴 중심) ---------- */
-  const CATC = ['#ff6fa5', '#ffb36b', '#b388ff', '#6aa8ff', '#7ed6a8', '#ffd166'];
+  const CATC = ['#2a7f5f', '#e0a43b', '#7aa6c2', '#c76b4a', '#8fb996', '#b08ad0'];
   const catEmoji = (n) => (/외식|식|밥|카페/.test(n) ? '🍽' : /약속|술|모임/.test(n) ? '🥂' : /데이트/.test(n) ? '💕' : /쇼핑|옷|구매/.test(n) ? '🛍' : '🌸');
   const fold = (title, body, open) => `<details class="fold card"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
 
@@ -317,8 +317,8 @@
       [A.state.deposits.some((x) => inMonth(x.date)), '🎯 이번 달 투자로 넣은 돈 적기', '월급에서 투자 계좌로 보낸 금액', 'check'],
     ];
     const done = chk.filter((c) => c[0]).length;
-    const c0 = card('🌷 이번 달 할 일 ' + `<small style="display:inline">${done}/${chk.length} 완료</small>`, `<ul class="todo">${chk.map(([ok, t, d, tab], i) => `<li><span class="n${ok ? ' ok' : ''}">${ok ? '✓' : i + 1}</span><span class="t"><b>${t}</b><small>${d}</small></span>${tab ? `<button class="btn sm ghost" data-act="tab" data-open="1" data-v="${tab}">열기</button>` : ''}</li>`).join('')}</ul>
-      <p class="note">한 달에 한 번, 위 네 가지만 하면 끝이에요. 월급날(${esc(B.day)}일) 자동이체는 따로 챙길 필요 없어요 🌸</p>`);
+    const chipL = ['유동비', '주식', '잔액', '투자 입금'];
+    const c0 = `<section class="card slim"><div class="slimrow"><b>이번 달 할 일</b><small>${done}/${chk.length}</small></div><div class="tchips">${chk.map(([ok, t, d, tab], i) => tab ? `<button class="tchip${ok ? ' ok' : ''}" data-act="tab" data-open="1" data-v="${tab}">${ok ? '✓' : i + 1} ${chipL[i]}</button>` : `<span class="tchip${ok ? ' ok' : ''}">${ok ? '✓' : i + 1} ${chipL[i]}</span>`).join('')}</div></section>`;
 
     // 1) 월별 가계부 (월을 골라 적기)
     const ym = A.ui.bookYm || curYm, row = M.find((r) => r.ym === ym);
@@ -360,7 +360,7 @@
     if (income && fb) {
       const simWon = A.ui.simFlex !== undefined && A.ui.simFlex !== '' ? A.num(A.ui.simFlex) : (avg ? Math.ceil(avg * 1.05 / 1e4) * 1e4 : fb);
       const newFb = simWon, delta = fb - newFb, newSave = saveX + delta;
-      const two = (label, s, f, x, r) => { const segs = [['저축·투자', s, '#ff6fa5'], ['고정비', f, '#6aa8ff'], ['유동비', x, '#b388ff'], ['남음', Math.max(0, r), '#ffd6e6']]; return `<div class="cmp"><b>${label}</b><div class="stackbar">${segs.map(([n, v, c]) => `<i style="width:${v / income * 100}%;background:${c}" title="${n}"></i>`).join('')}</div><small>저축·투자 ${Math.round(s / income * 100)}% · 고정비 ${Math.round(f / income * 100)}% · 유동비 ${Math.round(x / income * 100)}%</small></div>`; };
+      const two = (label, s, f, x, r) => { const segs = [['저축·투자', s, '#2a7f5f'], ['고정비', f, '#7aa6c2'], ['유동비', x, '#e0a43b'], ['남음', Math.max(0, r), '#dfe9df']]; return `<div class="cmp"><b>${label}</b><div class="stackbar">${segs.map(([n, v, c]) => `<i style="width:${v / income * 100}%;background:${c}" title="${n}"></i>`).join('')}</div><small>저축·투자 ${Math.round(s / income * 100)}% · 고정비 ${Math.round(f / income * 100)}% · 유동비 ${Math.round(x / income * 100)}%</small></div>`; };
       let msg = '';
       if (avg) msg = avg < fb ? `평균 <b>${W(avg)}</b>만 쓰고 있어서 매달 <b class="up">${W(fb - avg)}</b> 여유가 있어요.` : `평균 <b>${W(avg)}</b>을 써서 매달 <b class="down">${W(avg - fb)}</b> 넘게 쓰고 있어요. 부족분은 다른 돈으로 메꾸고 있을 수 있어요.`;
       c3 = card('3️⃣ 비율 조정해 보기', `<p class="note">${msg || '유동비 기록이 쌓이면 추천 금액을 알려 드려요.'} 지금 생활비 이체는 <b>${W(fb)}</b>이에요.</p>
@@ -375,7 +375,7 @@
     const c35 = card('📅 월별 한눈에', mrow ? `<div class="scroll"><table class="t"><thead><tr><th>월</th><th class="r">월급</th><th class="r">저축률</th><th class="r">유동비</th><th class="r">남은 돈</th></tr></thead><tbody>${mrow}</tbody></table></div><p class="note">남은 돈 = 월급 − 저축·투자 − 고정비 − 유동비예요. 위 "월별 가계부"에서 달마다 적은 숫자가 모여요.</p>` : '<div class="empty">달마다 적으면 월별 흐름이 여기 모여요</div>');
 
     // 4) 월급 흐름 / 이체 / 계좌별 (접어 둠)
-    const segs = [['저축·투자', saveX, '#ff6fa5'], ['고정비', fixedMo, '#6aa8ff'], ['유동비 계획', flexMo, '#b388ff'], ['남은 돈', Math.max(0, income - saveX - fixedMo - flexMo), '#ffd6e6']];
+    const segs = [['저축·투자', saveX, '#2a7f5f'], ['고정비', fixedMo, '#7aa6c2'], ['유동비 계획', flexMo, '#e0a43b'], ['남은 돈', Math.max(0, income - saveX - fixedMo - flexMo), '#dfe9df']];
     const base = Math.max(income, saveX + fixedMo + flexMo) || 1, free = income - saveX - fixedMo - flexMo;
     const c4 = fold('💗 월급 흐름', `<div class="bkrow"><label class="fld nm">월급(원) ${cell('budget', 'b', 'income', 'number', B.income, { ph: '2500000' })}</label><label class="fld nm">월급 받는 계좌 ${cell('budget', 'b', 'acct', 'text', B.acct, { list: 'acctlist' })}</label></div>
       ${income ? `<div class="stackbar">${segs.map(([n, v, c]) => `<i style="width:${v / base * 100}%;background:${c}" title="${n}"></i>`).join('')}</div><div class="lg2">${segs.map(([n, v, c]) => `<span><i style="background:${c}"></i>${n} <b>${W(v)}</b> ${pc(v)}</span>`).join('')}</div><p class="note">저축·투자는 월급의 <b>${pc(saveX)}</b>예요. <b class="${free < 0 ? 'down' : 'up'}">${free < 0 ? '약 ' + W(-free) + ' 부족해요' : '약 ' + W(free) + ' 남아요'}</b>.</p>` : '<div class="empty">월급을 입력하면 흐름이 보여요</div>'}`);
@@ -398,9 +398,6 @@
   function checkView() {
     const t = A.today(), now = A.summaryAt(t), s = A.state.settings, tg = s.targets;
 
-    const yr = String(new Date().getFullYear()), RMs = s.realizedManual = s.realizedManual || {};
-    const c0 = card('· 한 달에 한 번만 하면 되는 점검', `<ol class="note" style="line-height:1.9;padding-left:18px"><li><b>📈 주식</b> 탭 → "새 잔고 기록(오늘)" → 증권앱 잔고 화면대로 수량·평단가 고치기</li><li><b>💰 입출금</b> 탭 → "오늘 잔액 기록" → 통장 잔액만 고치기</li><li>아래 <b>올해 실현손익</b> 한 칸 고치기 (증권앱 "기간손익/실현손익"에서 올해 숫자 한 개)</li><li>이번 달에 내 돈을 더 넣었다면 아래 "내가 넣은 돈"에 한 줄 추가</li></ol>
-      <label class="fld">${yr}년 실현손익(원) — 판 주식으로 확정된 손익, 증권앱의 "기간손익"에서 확인 ${cell('realizedManual', 'r', yr, 'number', RMs[yr] ?? '', { ph: '예: 123000 / -50000' })}</label>`);
     const items = [['주식', now.stk], ['현금', now.cash]];
     const tot = now.total || 1, tsum = items.reduce((x, [k]) => x + A.num(tg[k]), 0);
     const rows = items.map(([k, v]) => {
@@ -430,7 +427,7 @@
       <details class="fold2"><summary>수정하기</summary><div class="grid2"><label class="fld">유형 ${cell('isa', 'i', 'type', 'select', I.type, { options: ['일반형', '서민형', '농어민형'] })}</label><label class="fld">비과세 한도(원) ${cell('isa', 'i', 'taxFree', 'number', I.taxFree)}</label>
       <label class="fld">가입일 ${cell('isa', 'i', 'open', 'date', I.open)}</label><label class="fld">만기일 ${cell('isa', 'i', 'end', 'date', I.end || '')}</label>
       <label class="fld">넣은 돈(납입원금, 원) ${cell('isa', 'i', 'paidTotal', 'number', I.paidTotal)}</label><label class="fld">최대 한도(원) · 앱 "최대 한도" ${cell('isa', 'i', 'limitNow', 'number', I.limitNow)}</label></div></details>`);
-    return c0 + c1 + c2 + c3;
+    return c1 + c2 + c3;
   }
 
   /* ---------- 렌더 ---------- */
@@ -452,11 +449,11 @@
     const s = A.state.settings;
     $('#app').innerHTML = `
       <nav class="topnav">${TABS.map(([k, l]) => `<button class="tab${A.ui.tab === k ? ' on' : ''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</nav>
-      <header class="top"><div class="brand"><span class="logo">🌸</span><h1>${esc(s.title)}</h1></div>
+      <header class="top"><div class="brand"><span class="logo">🌿</span><h1>${esc(s.title)}</h1></div>
         <div class="sync"><button class="btn sm" data-act="refresh"${busy ? ' disabled' : ''}>${busy ? '불러오는 중…' : '🔄 시세 갱신'}</button><small>${esc(status || (A.state.updated ? '시세 ' + A.state.updated.slice(5, 16).replace('T', ' ') : '시세: 수동 입력값'))}</small></div>
       </header>
       <main id="main">${VIEWS[A.ui.tab]()}</main>
-      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261204-0008</footer>`;
+      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261204-0011</footer>`;
     applyComputed();
     if (A.ui.tab === 'dash') dashAfter();
     window.scrollTo(0, y);
