@@ -288,7 +288,7 @@
   /* ---------- 가계부 (유동비 패턴 중심) ---------- */
   const CATC = ['#2a7f5f', '#e0a43b', '#7aa6c2', '#c76b4a', '#8fb996', '#b08ad0'];
   const catEmoji = (n) => (/외식|식|밥|카페/.test(n) ? '🍽' : /약속|술|모임/.test(n) ? '🥂' : /데이트/.test(n) ? '💕' : /쇼핑|옷|구매/.test(n) ? '🛍' : '🌸');
-  const fold = (title, body, open) => `<details class="fold card"${open ? ' open' : ''}><summary>${title}</summary>${body}</details>`;
+  const fold = (title, body, open) => { const st = (A.ui.fold || {})[title]; return `<details class="fold card" data-fold="${esc(title)}"${(st === undefined ? open : st) ? ' open' : ''}><summary>${title}</summary>${body}</details>`; };
 
   function bookView() {
     const B = A.state.settings.budget, X = A.state.xfers, P = A.state.plans, M = A.state.spent;
@@ -424,7 +424,7 @@
     const c3 = card('· ISA', `<div class="isa-line"><b>${esc(I.type)}</b>${I.open ? `<span>${dot(I.open)}${I.end ? ' ~ ' + dot(I.end) : ''}</span>` : ''}<span>비과세 ${A.n0(I.taxFree)}원</span></div>
       <p class="isa-nums">넣은 돈 <b>${A.n0(pt)}원</b> / 한도 ${A.n0(lim)}원</p><div class="meter"><i style="width:${lim ? Math.min(100, pt / lim * 100) : 0}%"></i></div>
       <p class="isa-nums">더 넣을 수 있는 돈 <b>${A.n0(Math.max(0, lim - pt))}원</b></p>
-      <details class="fold2"><summary>수정하기</summary><div class="grid2"><label class="fld">유형 ${cell('isa', 'i', 'type', 'select', I.type, { options: ['일반형', '서민형', '농어민형'] })}</label><label class="fld">비과세 한도(원) ${cell('isa', 'i', 'taxFree', 'number', I.taxFree)}</label>
+      <details class="fold2" data-fold="isa수정"${(A.ui.fold || {})['isa수정'] ? ' open' : ''}><summary>수정하기</summary><div class="grid2"><label class="fld">유형 ${cell('isa', 'i', 'type', 'select', I.type, { options: ['일반형', '서민형', '농어민형'] })}</label><label class="fld">비과세 한도(원) ${cell('isa', 'i', 'taxFree', 'number', I.taxFree)}</label>
       <label class="fld">가입일 ${cell('isa', 'i', 'open', 'date', I.open)}</label><label class="fld">만기일 ${cell('isa', 'i', 'end', 'date', I.end || '')}</label>
       <label class="fld">넣은 돈(납입원금, 원) ${cell('isa', 'i', 'paidTotal', 'number', I.paidTotal)}</label><label class="fld">최대 한도(원) · 앱 "최대 한도" ${cell('isa', 'i', 'limitNow', 'number', I.limitNow)}</label></div></details>`);
     return c1 + c2 + c3;
@@ -453,7 +453,7 @@
         <div class="sync"><button class="btn sm" data-act="refresh"${busy ? ' disabled' : ''}>${busy ? '불러오는 중…' : '🔄 시세 갱신'}</button><small>${esc(status || (A.state.updated ? '시세 ' + A.state.updated.slice(5, 16).replace('T', ' ') : '시세: 수동 입력값'))}</small></div>
       </header>
       <main id="main">${VIEWS[A.ui.tab]()}</main>
-      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261204-0011</footer>`;
+      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261204-0012</footer>`;
     applyComputed();
     if (A.ui.tab === 'dash') dashAfter();
     window.scrollTo(0, y);
@@ -490,6 +490,8 @@
     if (k === 'name') row.code = other.code; else row.name = other.name;
     row.market = other.market; row.sector = other.sector; return true;
   }
+
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.dataset && d.dataset.fold !== undefined) { A.ui.fold = A.ui.fold || {}; if (A.ui.fold[d.dataset.fold] !== d.open) { A.ui.fold[d.dataset.fold] = d.open; saveUi(); } } }, true);
 
   document.addEventListener('input', (e) => {
     const el = e.target; if (!el.dataset || !el.dataset.money) return;
