@@ -355,7 +355,7 @@
     if (withData.length) {
       const last = withData.slice(0, 3), n3 = last.length;
       avg = sum(last, tot) / n3;
-      const catAvg = cats.map((c, i) => ({ c, i, v: sum(last, (r) => val(r, c)) / n3 })).sort((a, b) => b.v - a.v);
+      const ca0 = cats.map((c, i) => ({ c, i, v: sum(last, (r) => val(r, c)) / n3 })).sort((a, b) => b.v - a.v), catAvg = ca0.some((x) => x.v > 0) ? ca0.filter((x) => x.v > 0) : ca0;
       const maxV = catAvg[0].v || 1;
       const bars = catAvg.map((x) => `<div class="pbar"><span class="l">${catEmoji(x.c)} ${esc(x.c)}</span><span class="b"><i style="width:${x.v / maxV * 100}%;background:${CATC[x.i % CATC.length]}"></i></span><span class="v">${W(x.v)} · ${avg ? Math.round(x.v / avg * 100) : 0}%</span></div>`).join('');
       const asc = withData.slice(0, 6).reverse(), maxT = Math.max(...asc.map(tot), 1);
@@ -404,7 +404,19 @@
     const c6 = fold('🗂 계좌별 계획 (어디서 무엇을 쓸까)', `<p class="note">계좌마다 들어오는 돈과 쓸 계획을 비교해요. 부족하면 빨간색이에요. <b>고정</b>=매달 정해진 지출, <b>유동</b>=외식·쇼핑처럼 달라지는 지출(여기 만든 유동 항목이 1번 카드 입력칸이 돼요). 연초에 미리 낸 연간 결제는 적지 않아도 돼요.</p>${blocks}
       <datalist id="acctlist">${[...new Set([...A.state.accounts.map((a) => a.name), ...names.filter((n) => n !== NONE)])].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`);
     const plan = `<details class="fold card" data-fold="기본 계획"${(A.ui.fold || {})['기본 계획'] ? ' open' : ''}><summary>⚙️ 기본 계획 (월급·자동이체·계좌별 계획) — 거의 안 바꿔요</summary>${(c5 + c4 + c6).split('class="fold card"').join('class="fold2"')}</details>`;
-    return c1 + c2 + c35 + c3 + plan;
+    let insCard = '';
+    if (row && cats.length) {
+      const inc2 = ov(row, 'income', income), sv2 = ov(row, 'save', saveX), fx2 = ov(row, 'fixed', fixedMo), fl2 = tot(row), rest2 = inc2 - sv2 - fx2 - fl2;
+      const L = [], top = cats.map((c) => [c, val(row, c)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+      if (top.length && fl2 > 0) { const [n0, v0] = top[0], sh = Math.round(v0 / fl2 * 100); L.push(`유동비 1위는 <b>${esc(n0)}</b> ${W(v0)} (유동비의 ${sh}%)예요.${sh >= 40 ? ' 한 항목에 크게 몰려 있어요.' + (/여행|경조/.test(n0) ? ' 일회성이면 다음 달엔 줄 수 있어요.' : '') : ''}`); }
+      const un = val(row, '미분류'); if (un > 0) L.push(`<b>미분류</b>가 ${W(un)} 있어요. 뱅크샐러드에서 분류해 두면 분석이 더 정확해져요.`);
+      if (fixedMo > 0 && fx2 > fixedMo * 1.3) { const fi = Object.entries(row.fixedItems || {}).sort((a, b) => b[1] - a[1]).slice(0, 2); L.push(`고정비 ${W(fx2)}는 기본 계획(${W(fixedMo)})보다 <b>${W(fx2 - fixedMo)}</b> 많아요.${fi.length ? ' 큰 항목: ' + fi.map(([n, v]) => `${esc(n)} ${W(v)}`).join(', ') + '.' : ''} 매달 나가는 돈이면 기본 계획에 반영해 주세요.`); }
+      const pr = M.find((r) => r.ym === A.addMonths(ym + '-01', -1).slice(0, 7));
+      if (pr && tot(pr) > 0) { const d = fl2 - tot(pr), up = cats.map((c) => [c, val(row, c) - val(pr, c)]).sort((a, b) => b[1] - a[1])[0]; L.push(`유동비는 지난달보다 <b>${W(Math.abs(d))}</b> ${d > 0 ? '늘었어요' : '줄었어요'}.${d > 0 && up && up[1] > 0 ? ` 가장 늘어난 건 <b>${esc(up[0])}</b> (+${W(up[1])}).` : ''}`); }
+      if (inc2) L.push(rest2 < 0 ? `저축·투자 + 고정비 + 유동비 합계가 월급보다 <b class="down">${W(-rest2)}</b> 많아요. 월급 외 돈(CMA 등)에서 나간 지출이 있는지 확인해 보세요.` : `월급에서 쓰고 남은 돈은 <b class="up">${W(rest2)}</b>, 저축률은 ${Math.round(sv2 / inc2 * 100)}%예요.`);
+      if (L.length) insCard = card('💡 이번 달 분석', `<ul style="margin:0;padding-left:18px;line-height:1.75">${L.map((x) => `<li>${x}</li>`).join('')}</ul><p class="note">숫자를 읽어서 자동으로 만든 분석이에요.</p>`);
+    }
+    return c1 + insCard + c2 + c35 + c3 + plan;
   }
 
   /* ---------- 점검 (목표 비중 · 원금 대비 수익 · ISA 한도) ---------- */
@@ -466,7 +478,7 @@
         <div class="sync"><button class="btn sm" data-act="refresh"${busy ? ' disabled' : ''}>${busy ? '불러오는 중…' : '🔄 시세 갱신'}</button><small>${esc(status || (A.state.updated ? '시세 ' + A.state.updated.slice(5, 16).replace('T', ' ') : '시세: 수동 입력값'))}</small></div>
       </header>
       <main id="main">${VIEWS[A.ui.tab]()}</main>
-      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261207-0002</footer>`;
+      <footer>입력 데이터는 이 기기 브라우저에만 저장돼요 · 예시 값은 자유롭게 수정하세요 · 투자 판단의 책임은 본인에게 있어요 · 버전 20261208-0001</footer>`;
     applyComputed();
     if (A.ui.tab === 'dash') dashAfter();
     window.scrollTo(0, y);
@@ -625,10 +637,10 @@
     else if (act === 'syncoff') { if (confirm('이 기기의 연결만 해제할까요? (클라우드 데이터는 남아요)')) A.sync.disconnect(); }
     else if (act === 'bsApply') {
       const txt = ((document.getElementById('bsText') || {}).value || '').replace(/\s+/g, ' ');
-      const re = /(?:(고|유)\)\s*)?([가-힣A-Za-z]+)\s*(\d+)\s*%\s*([\d,]+)\s*원/g, vals = {}; let fixed = 0, n = 0, m;
+      const re = /(?:(고|유)\)\s*)?([가-힣A-Za-z]+)\s*(\d+)\s*%\s*([-−]?[\d,]+)\s*원/g, vals = {}; let fixed = 0, n = 0, m; const fi = {};
       while ((m = re.exec(txt))) {
-        const amt = A.num(m[4]); n++;
-        if (m[1] === '고') fixed += amt; else { const k = m[2] === '알수없음' ? '미분류' : m[2]; vals[k] = (vals[k] || 0) + amt; }
+        const amt = (/^[-−]/.test(m[4]) ? -1 : 1) * A.num(m[4].replace(/[-−]/, '')); if (!amt) continue; n++;
+        if (m[1] === '고') { fixed += amt; fi[m[2]] = (fi[m[2]] || 0) + amt; } else { const k = m[2] === '알수없음' ? '미분류' : m[2]; vals[k] = (vals[k] || 0) + amt; }
       }
       if (!n) { alert('읽은 항목이 없어요. "고) 교육비 24% 500,000원" 같은 줄이 붙여넣어졌는지 확인해 주세요.'); return; }
       const st = A.state, ym = b.dataset.ym;
@@ -636,7 +648,7 @@
       Object.keys(vals).forEach((k) => { if (!st.plans.some((p) => p.kind === '유동' && p.name === k)) st.plans.push({ id: A.uid(), name: k, amt: '', per: '월', kind: '유동', acct }); });
       let r = st.spent.find((x) => x.ym === ym);
       if (!r) { r = { id: A.uid(), ym, values: {} }; st.spent.push(r); }
-      r.values = vals; r.fixed = fixed;
+      r.values = vals; r.fixed = fixed; r.fixedItems = fi;
       A.save(); render();
       const msg = document.createElement('div'); msg.className = 'banner'; msg.textContent = `✅ ${ym.replace('-', '년 ')}월 ${n}개 항목 반영 · 고정비 ${A.n0(fixed)}원 · 유동비 ${A.n0(Object.values(vals).reduce((a, v) => a + v, 0))}원`;
       const mainEl = document.getElementById('main'); if (mainEl) mainEl.prepend(msg);
